@@ -67,9 +67,16 @@ end
 
 -- The menu for one car -------------------------------------------------------
 
-local function part(name)
-    return Hash.joaat("vehiclemod_" .. name)
+-- A part's two numbers: the hash of the part itself ("rim_race_026"), and of
+-- the shop item that fits it ("vehiclemod_rim_race_026"). The game's catalogue
+-- knows both; ViceHook finds a part by one of them. We try the part first and
+-- remember which one the game took (`way`), for the rest of the session.
+local function fits(name)
+    return { Hash.joaat(name), Hash.joaat("vehiclemod_" .. name) }
 end
+local WAYS = { "part name", "item name" }
+local way                  -- 1 or 2: the number the game took last
+local wayOf = {}           -- number -> 1 or 2, for this car
 
 local function rimStyles(kind)
     if kind == "motorcycle" or kind == "bicycle" then
@@ -84,7 +91,7 @@ end
 local function build(model, kind)
     local found = {}    -- cat -> list of { label, part }
     local order = {}
-    local function add(cat, label, number)
+    local function add(cat, label, name)
         if not CONFIG.categories[cat] then
             return
         end
@@ -93,17 +100,17 @@ local function build(model, kind)
             order[#order + 1] = cat
         end
         local list = found[cat]
-        list[#list + 1] = { label = label, part = number }
+        list[#list + 1] = { label = label, fits = fits(name) }
     end
 
     for _, row in ipairs(MODS.models[model] or {}) do
-        add(row[1], row[3], part(model .. "_" .. row[2]))
+        add(row[1], row[3], model .. "_" .. row[2])
     end
     for _, row in ipairs(MODS.shared) do
-        add(row[1], row[3], part(row[2]))
+        add(row[1], row[3], row[2])
     end
     for _, row in ipairs(MODS.respray) do
-        add("respray_" .. row[1], row[3], part(row[2]))
+        add("respray_" .. row[1], row[3], row[2])
     end
 
     local slots = {}
@@ -114,8 +121,11 @@ local function build(model, kind)
             options[#options + 1] = { label = "None", price = about[2], none = true }
         end
         for _, p in ipairs(parts) do
-            options[#options + 1] = { label = p.label, price = about[2], part = p.part }
-            catOf[p.part] = cat
+            options[#options + 1] = { label = p.label, price = about[2], fits = p.fits }
+            for k, n in ipairs(p.fits) do
+                catOf[n] = cat
+                wayOf[n] = k
+            end
         end
         local s = { id = id, cat = cat, label = label, section = section, options = options }
         slots[#slots + 1] = s
@@ -123,6 +133,7 @@ local function build(model, kind)
     end
 
     catOf = {}
+    wayOf = {}
     slotById = {}
     for _, section in ipairs(CONFIG.sections) do
         for _, cat in ipairs(section.cats) do
@@ -135,9 +146,7 @@ local function build(model, kind)
                         for _, n in ipairs(numbers) do
                             local digits = #style[1] < 3 and "%02d" or "%03d"
                             local name = ("rim_%s_" .. digits):format(style[1], n)
-                            if not pcall(function() parts[#parts + 1] = { label = ("%s %02d"):format(style[2], n), part = part(name) } end) then
-                                parts[#parts] = nil
-                            end
+                            parts[#parts + 1] = { label = ("%s %02d"):format(style[2], n), fits = fits(name) }
                         end
                         slot("rims:" .. style[1], "rims", style[2], section.id, parts)
                     end
@@ -183,6 +192,30 @@ local function change(want, cat)
         end
     end
     return fitted
+end
+
+-- Puts option `o` on, by whichever of its numbers the game takes.
+local function fit(o, cat)
+    local order = way == 2 and { 2, 1 } or { 1, 2 }
+    for _, k in ipairs(order) do
+        local ok, fitted = pcall(change, { o.fits[k] }, cat)
+        -- Past the time budget the call may still have worked: ask the car.
+        if not ok then
+            Thread.sleep(0)
+            Log.warn(("changing parts: %s"):format(tostring(fitted)))
+            fitted = has(Vehicles.parts(car), o.fits[k])
+            Thread.sleep(0)
+        end
+        if fitted then
+            if way ~= k then
+                way = k
+                Log.info(("parts go on by their %s (%08X for %s)"):format(WAYS[k], o.fits[k], o.label))
+            end
+            return true
+        end
+    end
+    Log.info(("the game took neither number for %s: %08X, %08X"):format(o.label, o.fits[1], o.fits[2]))
+    return false
 end
 
 local function originalOf(cat)
@@ -252,12 +285,19 @@ end
 -- Runs `fn` with the parts to itself: one change at a time. Asked while
 -- busy, the last ask waits its turn and those before it are dropped.
 local waiting
+local job = 0              -- counts jobs, so a lost one can be told apart
+local busySince            -- os.time() when the running job began
+local STUCK_S = 8          -- a job this old is lost: the page stops waiting
+
 local function work(fn)
     if busy then
         waiting = fn
         return
     end
     busy = true
+    job = job + 1
+    busySince = os.time()
+    local mine = job
     Thread.spawn(function()
         while fn do
             local ok, err = pcall(fn)
@@ -269,9 +309,12 @@ local function work(fn)
                 said, saidBad = "The game wouldn't change that part.", true
             end
             fn, waiting = waiting, nil
+            busySince = os.time()
         end
-        busy = false
-        refresh()
+        if job == mine then
+            busy = false
+            refresh()
+        end
     end)
     refresh()
 end
@@ -327,6 +370,22 @@ local function open()
     picks, misfits, said = {}, {}, nil
     cashAmount = nil
     menu = build(about.model, about.kind)
+    -- Which of a part's numbers the car's own list holds: the log says, for
+    -- whoever checks a new game build.
+    local known, sample = { 0, 0 }, {}
+    for i, n in ipairs(parts) do
+        if wayOf[n] then
+            known[wayOf[n]] = known[wayOf[n]] + 1
+        end
+        if i <= 6 then
+            sample[#sample + 1] = ("%08X"):format(n)
+        end
+    end
+    Log.info(("mod shop on a %s: %d parts, %d known by part name, %d by item name (%s)"):format(
+        about.model, #parts, known[1], known[2], table.concat(sample, " ")))
+    if way == nil and known[1] ~= known[2] then
+        way = known[1] > known[2] and 1 or 2
+    end
     pcall(VEHICLE.SetVehicleHandbrake, v, true)
 
     local sections = {}
@@ -414,8 +473,13 @@ function asks.pick(data)
         end
         picks[s.id] = i > 1 and i or nil
         said = nil
-        local want = o.came and originalOf(s.cat) or o.none and {} or { o.part }
-        if not change(want, s.cat) then
+        local ok
+        if o.came or o.none then
+            ok = change(o.came and originalOf(s.cat) or {}, s.cat)
+        else
+            ok = fit(o, s.cat)
+        end
+        if not ok then
             misfits[s.id] = misfits[s.id] or {}
             misfits[s.id][i] = true
             picks[s.id] = nil
@@ -492,6 +556,15 @@ Thread.spawn(function()
         Thread.sleep(LIVE_MS)
         if shown and (not ENTITY.DoesEntityExist(car) or driven() ~= car) then
             close(false)
+        end
+        -- A job that died (a script error past its time budget ends the
+        -- thread) would leave the page on "Fitting…" for good.
+        if busy and busySince and os.time() - busySince >= STUCK_S then
+            Log.warn("a part change never finished; the shop stops waiting for it")
+            job = job + 1
+            busy, waiting = false, nil
+            said, saidBad = "The game didn't finish changing that part.", true
+            refresh()
         end
     end
 end)

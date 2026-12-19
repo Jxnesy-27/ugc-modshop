@@ -15,6 +15,20 @@ local MOST = 10000000      -- a total past this is a lie
 Net.expose("modshop:ask", { args = {}, rate = "2/s" })
 Net.expose("modshop:bought", { args = { "string", "integer", "table" }, rate = "10/m" })
 
+-- Typed in the chat, a command reaches the server: open the shop from here.
+Commands.register {
+    name = CONFIG.command,
+    help = "Open the mod shop for the car you drive",
+    restricted = CONFIG.restricted or nil,
+    run = function(ctx)
+        if ctx.source == 0 then
+            return Log.warn("/" .. CONFIG.command .. " can only be used by a player")
+        end
+        Net.toClient(ctx.source, "modshop:open")
+    end,
+}
+
+-- The key, or the client's own console.
 Events.on("modshop:ask", function(ctx)
     local player = ctx.source
     if CONFIG.restricted and not Permissions.has(player, "command." .. CONFIG.command) then
