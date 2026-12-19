@@ -11,6 +11,18 @@ CONFIG = {
     -- Fastest the car may move when the shop opens, metres a second.
     stillSpeed = 1.5,
 
+    -- The camera (camera.lua). Outside it circles the car: angles in degrees
+    -- from the car's front (left is positive), distances in metres.
+    camera = {
+        yaw = 40.0, pitch = 12.0, distance = 6.0, height = 0.4, fov = 45.0,
+        lowest = -5.0, highest = 70.0, nearest = 3.0, furthest = 12.0,
+        drag = 0.25,   -- degrees a pixel dragged
+        step = 0.6,    -- metres a turn of the wheel
+        ease = 12.0,   -- how quickly it catches up: higher is snappier
+        -- The driver's seat: from the player's position, metres ahead and up.
+        seat = { forward = 0.12, up = 0.62, fov = 65.0, pitch = -8.0, lowest = -45.0, highest = 35.0, turn = 150.0 },
+    },
+
     -- The menu's sections, in order, and the categories in each.
     sections = {
         { id = "body", title = "Bodywork", cats = { "bonnet", "catches", "bumper_f", "bumper_r", "splitter", "diffuser", "skirts", "spoiler", "scoop", "roof", "bodykit", "bullbar", "skidplate", "towing", "truckbed", "wheeliebar", "chute", "derby" } },

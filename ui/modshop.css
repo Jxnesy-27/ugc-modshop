@@ -24,6 +24,9 @@ h1, p { margin: 0; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
+body.can-turn { cursor: grab; }
+body.turning, body.turning * { cursor: grabbing; }
+
 #fade { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(8, 10, 22, 0.86) 0%, rgba(8, 10, 22, 0.55) 24%, rgba(8, 10, 22, 0) 46%),
               linear-gradient(0deg, rgba(8, 10, 22, 0.6) 0%, rgba(8, 10, 22, 0) 24%); }

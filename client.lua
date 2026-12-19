@@ -272,6 +272,7 @@ local function refresh()
         cash = cashAmount,
         cashText = cashAmount and money(cashAmount) or "",
         busy = busy,
+        view = ShopCam.view(),
         said = said or "",
         bad = saidBad == true,
     })
@@ -336,6 +337,7 @@ local function close(keep)
         end)
     end
     picks, misfits = {}, {}
+    ShopCam.stop()
     if was then
         pcall(VEHICLE.SetVehicleHandbrake, was, false)
     end
@@ -387,6 +389,7 @@ local function open()
         way = known[1] > known[2] and 1 or 2
     end
     pcall(VEHICLE.SetVehicleHandbrake, v, true)
+    ShopCam.start(v)
 
     local sections = {}
     for _, section in ipairs(CONFIG.sections) do
@@ -541,6 +544,31 @@ end
 
 function asks.close()
     close(false)
+end
+
+-- The camera: dragged, zoomed, or switched to the driver's seat (camera.lua).
+-- A drag from the page: a sane number of pixels.
+local function clampDrag(n)
+    return math.max(-2000, math.min(2000, n))
+end
+
+function asks.turn(data)
+    local dx, dy = tonumber(data.dx), tonumber(data.dy)
+    if dx and dy then
+        ShopCam.turn(clampDrag(dx), clampDrag(dy))
+    end
+end
+
+function asks.zoom(data)
+    local by = tonumber(data.by)
+    if by then
+        ShopCam.zoom(by > 0 and 1 or by < 0 and -1 or 0)
+    end
+end
+
+function asks.view()
+    ShopCam.switch()
+    refresh()
 end
 
 Events.on("ui:message", function(_, data)
