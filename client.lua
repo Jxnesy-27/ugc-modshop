@@ -8,7 +8,6 @@
 
 local DRIVER = -1
 local LIVE_MS = 250        -- how often an open shop checks the car is still there
-local EACH_TICK = 3        -- part changes in one tick: the game finds them slowly
 
 local opened = false       -- the page exists
 local shown = false
@@ -21,6 +20,7 @@ local picks = {}           -- slot id -> the option previewed (1: as it came)
 local misfits = {}         -- slot id -> { [option] = true }: refused by the game
 local said, saidBad
 local busy = false         -- parts are being changed
+local cashAmount           -- last cash read; refreshing the page is cheap
 
 local function send(kind, data)
     if opened then
@@ -165,18 +165,12 @@ end
 -- Takes off before putting on. Returns false if the game refused a part.
 local function change(want, cat)
     local have = Vehicles.parts(car)
+    Thread.sleep(0)
     local inCat = function(p) return cat == nil or catOf[p] == cat end
-    local done = 0
-    local function step()
-        done = done + 1
-        if done % EACH_TICK == 0 then
-            Thread.sleep(0)
-        end
-    end
     for _, p in ipairs(have) do
         if inCat(p) and not has(want, p) then
             Vehicles.removePart(car, p)
-            step()
+            Thread.sleep(0)
         end
     end
     local fitted = true
@@ -185,7 +179,7 @@ local function change(want, cat)
             if not Vehicles.addPart(car, p) then
                 fitted = false
             end
-            step()
+            Thread.sleep(0)
         end
     end
     return fitted
@@ -223,6 +217,9 @@ local function cash()
 end
 
 local function refresh()
+    if not opened then
+        return
+    end
     local list, total = basket()
     local bad = {}
     for id, set in pairs(misfits) do
@@ -239,8 +236,8 @@ local function refresh()
         basket = list,
         total = total,
         totalText = total > 0 and money(total) or "",
-        cash = cash(),
-        cashText = cash() and money(cash()) or "",
+        cash = cashAmount,
+        cashText = cashAmount and money(cashAmount) or "",
         busy = busy,
         said = said or "",
         bad = saidBad == true,
@@ -261,10 +258,12 @@ local function work(fn)
         return
     end
     busy = true
-    refresh()
     Thread.spawn(function()
         while fn do
             local ok, err = pcall(fn)
+            -- Even a refused call can be slow. Finish the bookkeeping on
+            -- a fresh script slice before reporting or taking another job.
+            Thread.sleep(0)
             if not ok then
                 Log.warn("changing parts: " .. tostring(err))
                 said, saidBad = "The game wouldn't change that part.", true
@@ -274,6 +273,7 @@ local function work(fn)
         busy = false
         refresh()
     end)
+    refresh()
 end
 
 -- Opening and closing --------------------------------------------------------
@@ -286,14 +286,10 @@ local function close(keep)
     local was = car
     if was and not keep and ENTITY.DoesEntityExist(was) then
         -- Back to what was bought.
-        local want = original
-        Thread.spawn(function()
-            busy = true
-            pcall(function()
-                car = was
-                change(want)
-            end)
-            busy = false
+        work(function()
+            if ENTITY.DoesEntityExist(was) then
+                change(original)
+            end
         end)
     end
     picks, misfits = {}, {}
@@ -306,6 +302,10 @@ local function close(keep)
 end
 
 local function open()
+    if busy then
+        tell("Wait for the previous mod shop change to finish.")
+        return
+    end
     local v = driven()
     if not v then
         tell("Get in the driver's seat of a car to open the mod shop.")
@@ -325,6 +325,7 @@ local function open()
     about = byKey[key] or { model = ("0x%016X"):format(key), label = "This vehicle" }
     car, original = v, parts
     picks, misfits, said = {}, {}, nil
+    cashAmount = nil
     menu = build(about.model, about.kind)
     pcall(VEHICLE.SetVehicleHandbrake, v, true)
 
@@ -356,8 +357,11 @@ local function open()
         sections = sections,
         pay = CONFIG.pay,
     })
-    refresh()
     UI.focus(true)
+    work(function()
+        cashAmount = cash()
+        Thread.sleep(0)
+    end)
 end
 
 Events.on("modshop:open", function()
@@ -398,15 +402,18 @@ function asks.pick(data)
     if not o then
         return
     end
-    -- One choice a category: the other rim styles go back to as it came.
-    for _, other in ipairs(menu) do
-        if other.cat == s.cat then
-            picks[other.id] = nil
-        end
-    end
-    picks[s.id] = i > 1 and i or nil
-    said = nil
     work(function()
+        if not shown then return end
+        -- One choice a category, including rim styles. The basket changes
+        -- only when this request actually runs, so a skipped preview stays
+        -- out of the basket.
+        for _, other in ipairs(menu) do
+            if other.cat == s.cat then
+                picks[other.id] = nil
+            end
+        end
+        picks[s.id] = i > 1 and i or nil
+        said = nil
         local want = o.came and originalOf(s.cat) or o.none and {} or { o.part }
         if not change(want, s.cat) then
             misfits[s.id] = misfits[s.id] or {}
@@ -419,10 +426,11 @@ function asks.pick(data)
 end
 
 function asks.revert()
-    picks = {}
-    said = "Back as it was."
-    saidBad = false
     work(function()
+        if not shown then return end
+        picks = {}
+        said = "Back as it was."
+        saidBad = false
         change(original)
     end)
 end
@@ -432,30 +440,39 @@ function asks.buy()
     if #list == 0 or busy then
         return
     end
-    if CONFIG.pay == "cash" and total > 0 then
-        local have = cash()
-        if not have then
-            return say("Your cash can't be read in this game.", true)
+    work(function()
+        if not shown then return end
+        if CONFIG.pay == "cash" and total > 0 then
+            local have = cash()
+            cashAmount = have
+            Thread.sleep(0)
+            if not shown then return end
+            if not have then
+                return say("Your cash can't be read in this game.", true)
+            end
+            -- The game keeps at least 1 in a pocket.
+            if have <= total then
+                return say(("Not enough cash: %s needed."):format(money(total)), true)
+            end
+            local ok, err = pcall(LocalPlayer.setCash, have - total)
+            if not ok then
+                Log.warn("taking cash: " .. tostring(err))
+                return say("The game refused the payment.", true)
+            end
+            cashAmount = have - total
+            Thread.sleep(0)
         end
-        -- The game keeps at least 1 in a pocket.
-        if have <= total then
-            return say(("Not enough cash: %s needed."):format(money(total)), true)
+        local names = {}
+        for _, b in ipairs(list) do
+            names[#names + 1] = ("%s: %s"):format(b.slot, b.label)
         end
-        local ok, err = pcall(LocalPlayer.setCash, have - total)
-        if not ok then
-            Log.warn("taking cash: " .. tostring(err))
-            return say("The game refused the payment.", true)
-        end
-    end
-    local names = {}
-    for _, b in ipairs(list) do
-        names[#names + 1] = ("%s: %s"):format(b.slot, b.label)
-    end
-    Net.toServer("modshop:bought", about.model, total, names)
-    local ok, now = pcall(Vehicles.parts, car)
-    original = ok and now or original
-    picks = {}
-    say(total > 0 and ("Bought for %s."):format(money(total)) or "Done.")
+        Net.toServer("modshop:bought", about.model, total, names)
+        local ok, now = pcall(Vehicles.parts, car)
+        original = ok and now or original
+        Thread.sleep(0)
+        picks = {}
+        say(total > 0 and ("Bought for %s."):format(money(total)) or "Done.")
+    end)
 end
 
 function asks.close()
