@@ -1,0 +1,484 @@
+-- The mod shop in the player's game: what fits the car they drive, previews
+-- on the car itself, and buying. A car's looks are parts of the game's item
+-- catalogue (Vehicles.parts); MODS (catalogue.lua) names the parts we know,
+-- CONFIG (config.lua) groups and prices them, NAMES is the vehicles resource's.
+--
+-- Every slot's first option is the part the car came in with, so a preview
+-- can always be undone, also for parts we can't name.
+
+local DRIVER = -1
+local LIVE_MS = 250        -- how often an open shop checks the car is still there
+local EACH_TICK = 3        -- part changes in one tick: the game finds them slowly
+
+local opened = false       -- the page exists
+local shown = false
+local car, about           -- the vehicle being modded, and what it is
+local menu = {}            -- the slots offered: { id, cat, label, section, options }
+local slotById = {}
+local catOf = {}           -- part number -> category, for this car
+local original = {}        -- the car's parts when the shop opened, in order
+local picks = {}           -- slot id -> the option previewed (1: as it came)
+local misfits = {}         -- slot id -> { [option] = true }: refused by the game
+local said, saidBad
+local busy = false         -- parts are being changed
+
+local function send(kind, data)
+    if opened then
+        data.type = kind
+        UI.send(data)
+    end
+end
+
+local function me()
+    return PLAYER.PlayerPedId()
+end
+
+-- A line in the chat, when the shop isn't open to say it.
+local function tell(text)
+    Events.emit("chat:add", { author = "Mod shop", text = text })
+end
+
+-- The vehicle the player drives, or nil.
+local function driven()
+    local ped = me()
+    if PED.IsPedInAnyVehicle(ped, false, false, false) then
+        local v = PED.GetVehiclePedIsUsing(ped, false)
+        if VEHICLE.GetPedInVehicleSeat(v, DRIVER) == ped then
+            return v
+        end
+    end
+end
+
+-- What vehicles are, by model key ------------------------------------------
+
+local byKey = {}
+for _, row in ipairs(NAMES) do
+    byKey[Hash.modelKey(row[1])] = { model = row[1], label = row[2] or row[1], brand = row[3], kind = row[4] }
+end
+
+local function money(n)
+    local text = tostring(math.floor(n))
+    repeat
+        local done
+        text, done = text:gsub("^(%d+)(%d%d%d)", "%1,%2")
+    until done == 0
+    return "$" .. text
+end
+
+-- The menu for one car -------------------------------------------------------
+
+local function part(name)
+    return Hash.joaat("vehiclemod_" .. name)
+end
+
+local function rimStyles(kind)
+    if kind == "motorcycle" or kind == "bicycle" then
+        return CONFIG.bikeRims
+    elseif kind == "quad" then
+        return CONFIG.quadRims
+    end
+    return CONFIG.rims
+end
+
+-- Every slot this car may have, each listing its parts as { label, part }.
+local function build(model, kind)
+    local found = {}    -- cat -> list of { label, part }
+    local order = {}
+    local function add(cat, label, number)
+        if not CONFIG.categories[cat] then
+            return
+        end
+        if not found[cat] then
+            found[cat] = {}
+            order[#order + 1] = cat
+        end
+        local list = found[cat]
+        list[#list + 1] = { label = label, part = number }
+    end
+
+    for _, row in ipairs(MODS.models[model] or {}) do
+        add(row[1], row[3], part(model .. "_" .. row[2]))
+    end
+    for _, row in ipairs(MODS.shared) do
+        add(row[1], row[3], part(row[2]))
+    end
+    for _, row in ipairs(MODS.respray) do
+        add("respray_" .. row[1], row[3], part(row[2]))
+    end
+
+    local slots = {}
+    local function slot(id, cat, label, section, parts)
+        local about = CONFIG.categories[cat]
+        local options = { { label = "As it came", price = 0, came = true } }
+        if about[3] then
+            options[#options + 1] = { label = "None", price = about[2], none = true }
+        end
+        for _, p in ipairs(parts) do
+            options[#options + 1] = { label = p.label, price = about[2], part = p.part }
+            catOf[p.part] = cat
+        end
+        local s = { id = id, cat = cat, label = label, section = section, options = options }
+        slots[#slots + 1] = s
+        slotById[id] = s
+    end
+
+    catOf = {}
+    slotById = {}
+    for _, section in ipairs(CONFIG.sections) do
+        for _, cat in ipairs(section.cats) do
+            if cat == "rims" then
+                -- One slot a style, all of them the car's one set of rims.
+                for _, style in ipairs(rimStyles(kind)) do
+                    local numbers = MODS.rims[style[1]]
+                    if numbers then
+                        local parts = {}
+                        for _, n in ipairs(numbers) do
+                            local digits = #style[1] < 3 and "%02d" or "%03d"
+                            local name = ("rim_%s_" .. digits):format(style[1], n)
+                            if not pcall(function() parts[#parts + 1] = { label = ("%s %02d"):format(style[2], n), part = part(name) } end) then
+                                parts[#parts] = nil
+                            end
+                        end
+                        slot("rims:" .. style[1], "rims", style[2], section.id, parts)
+                    end
+                end
+            elseif found[cat] then
+                slot(cat, cat, CONFIG.categories[cat][1], section.id, found[cat])
+            end
+        end
+    end
+    return slots
+end
+
+-- Changing parts ---------------------------------------------------------------
+
+local function has(list, x)
+    for _, v in ipairs(list) do
+        if v == x then
+            return true
+        end
+    end
+    return false
+end
+
+-- Turns the parts of category `cat` (or all of them, without one) into `want`.
+-- Takes off before putting on. Returns false if the game refused a part.
+local function change(want, cat)
+    local have = Vehicles.parts(car)
+    local inCat = function(p) return cat == nil or catOf[p] == cat end
+    local done = 0
+    local function step()
+        done = done + 1
+        if done % EACH_TICK == 0 then
+            Thread.sleep(0)
+        end
+    end
+    for _, p in ipairs(have) do
+        if inCat(p) and not has(want, p) then
+            Vehicles.removePart(car, p)
+            step()
+        end
+    end
+    local fitted = true
+    for _, p in ipairs(want) do
+        if not has(have, p) then
+            if not Vehicles.addPart(car, p) then
+                fitted = false
+            end
+            step()
+        end
+    end
+    return fitted
+end
+
+local function originalOf(cat)
+    local list = {}
+    for _, p in ipairs(original) do
+        if catOf[p] == cat then
+            list[#list + 1] = p
+        end
+    end
+    return list
+end
+
+-- The basket: what is previewed and not yet bought.
+local function basket()
+    local list, total = {}, 0
+    for _, s in ipairs(menu) do
+        local o = s.options[picks[s.id] or 1]
+        if not o.came then
+            list[#list + 1] = { slot = CONFIG.categories[s.cat][1], label = o.label, price = o.price }
+            total = total + o.price
+        end
+    end
+    return list, total
+end
+
+local function cash()
+    if CONFIG.pay ~= "cash" then
+        return nil
+    end
+    local ok, m = pcall(LocalPlayer.money)
+    return ok and m.cash or nil
+end
+
+local function refresh()
+    local list, total = basket()
+    local bad = {}
+    for id, set in pairs(misfits) do
+        local l = {}
+        for i in pairs(set) do
+            l[#l + 1] = i
+        end
+        bad[id] = l
+    end
+    send("state", {
+        shown = shown,
+        picks = picks,
+        misfits = bad,
+        basket = list,
+        total = total,
+        totalText = total > 0 and money(total) or "",
+        cash = cash(),
+        cashText = cash() and money(cash()) or "",
+        busy = busy,
+        said = said or "",
+        bad = saidBad == true,
+    })
+end
+
+local function say(text, bad)
+    said, saidBad = text, bad
+    refresh()
+end
+
+-- Runs `fn` with the parts to itself: one change at a time. Asked while
+-- busy, the last ask waits its turn and those before it are dropped.
+local waiting
+local function work(fn)
+    if busy then
+        waiting = fn
+        return
+    end
+    busy = true
+    refresh()
+    Thread.spawn(function()
+        while fn do
+            local ok, err = pcall(fn)
+            if not ok then
+                Log.warn("changing parts: " .. tostring(err))
+                said, saidBad = "The game wouldn't change that part.", true
+            end
+            fn, waiting = waiting, nil
+        end
+        busy = false
+        refresh()
+    end)
+end
+
+-- Opening and closing --------------------------------------------------------
+
+local function close(keep)
+    if not shown then
+        return
+    end
+    shown = false
+    local was = car
+    if was and not keep and ENTITY.DoesEntityExist(was) then
+        -- Back to what was bought.
+        local want = original
+        Thread.spawn(function()
+            busy = true
+            pcall(function()
+                car = was
+                change(want)
+            end)
+            busy = false
+        end)
+    end
+    picks, misfits = {}, {}
+    if was then
+        pcall(VEHICLE.SetVehicleHandbrake, was, false)
+    end
+    UI.focus(false)
+    UI.close()
+    opened = false
+end
+
+local function open()
+    local v = driven()
+    if not v then
+        tell("Get in the driver's seat of a car to open the mod shop.")
+        return
+    end
+    if ENTITY.GetEntitySpeed(v) > CONFIG.stillSpeed then
+        tell("Stop the car to open the mod shop.")
+        return
+    end
+    local ok, parts = pcall(Vehicles.parts, v)
+    if not ok then
+        Log.warn("the mod shop can't read the car: " .. tostring(parts))
+        tell("This game client can't change a car's parts.")
+        return
+    end
+    local key = ENTITY.GetEntityModel(v)
+    about = byKey[key] or { model = ("0x%016X"):format(key), label = "This vehicle" }
+    car, original = v, parts
+    picks, misfits, said = {}, {}, nil
+    menu = build(about.model, about.kind)
+    pcall(VEHICLE.SetVehicleHandbrake, v, true)
+
+    local sections = {}
+    for _, section in ipairs(CONFIG.sections) do
+        local slots = {}
+        for _, s in ipairs(menu) do
+            if s.section == section.id then
+                -- Names only: a slot's parts cost the same, and the whole
+                -- menu must fit in one message to the page.
+                local options = {}
+                for i, o in ipairs(s.options) do
+                    options[i] = o.label
+                end
+                local price = CONFIG.categories[s.cat][2]
+                slots[#slots + 1] = { id = s.id, label = s.label, options = options, price = price, priceText = money(price) }
+            end
+        end
+        if #slots > 0 then
+            sections[#sections + 1] = { id = section.id, title = section.title, slots = slots }
+        end
+    end
+
+    UI.open("ui/modshop.html")
+    opened = true
+    shown = true
+    send("menu", {
+        car = { label = about.label, brand = about.brand or "", kind = about.kind or "", known = MODS.models[about.model] ~= nil },
+        sections = sections,
+        pay = CONFIG.pay,
+    })
+    refresh()
+    UI.focus(true)
+end
+
+Events.on("modshop:open", function()
+    if not shown then
+        open()
+    end
+end)
+
+Events.on("modshop:told", function(_, text, bad)
+    if shown then
+        say(text, bad)
+    else
+        tell(text)
+    end
+end)
+
+Commands.register {
+    name = CONFIG.command,
+    help = "Open the mod shop for the car you drive",
+    key = CONFIG.key,
+    run = function()
+        if shown then
+            close(false)
+        else
+            Net.toServer("modshop:ask")
+        end
+    end,
+}
+
+-- What the page asks for -----------------------------------------------------
+
+local asks = {}
+
+function asks.pick(data)
+    local s = slotById[data.slot]
+    local i = math.tointeger(data.option)
+    local o = s and i and s.options[i]
+    if not o then
+        return
+    end
+    -- One choice a category: the other rim styles go back to as it came.
+    for _, other in ipairs(menu) do
+        if other.cat == s.cat then
+            picks[other.id] = nil
+        end
+    end
+    picks[s.id] = i > 1 and i or nil
+    said = nil
+    work(function()
+        local want = o.came and originalOf(s.cat) or o.none and {} or { o.part }
+        if not change(want, s.cat) then
+            misfits[s.id] = misfits[s.id] or {}
+            misfits[s.id][i] = true
+            picks[s.id] = nil
+            change(originalOf(s.cat), s.cat)
+            say(("%s doesn't fit this car."):format(o.label), true)
+        end
+    end)
+end
+
+function asks.revert()
+    picks = {}
+    said = "Back as it was."
+    saidBad = false
+    work(function()
+        change(original)
+    end)
+end
+
+function asks.buy()
+    local list, total = basket()
+    if #list == 0 or busy then
+        return
+    end
+    if CONFIG.pay == "cash" and total > 0 then
+        local have = cash()
+        if not have then
+            return say("Your cash can't be read in this game.", true)
+        end
+        -- The game keeps at least 1 in a pocket.
+        if have <= total then
+            return say(("Not enough cash: %s needed."):format(money(total)), true)
+        end
+        local ok, err = pcall(LocalPlayer.setCash, have - total)
+        if not ok then
+            Log.warn("taking cash: " .. tostring(err))
+            return say("The game refused the payment.", true)
+        end
+    end
+    local names = {}
+    for _, b in ipairs(list) do
+        names[#names + 1] = ("%s: %s"):format(b.slot, b.label)
+    end
+    Net.toServer("modshop:bought", about.model, total, names)
+    local ok, now = pcall(Vehicles.parts, car)
+    original = ok and now or original
+    picks = {}
+    say(total > 0 and ("Bought for %s."):format(money(total)) or "Done.")
+end
+
+function asks.close()
+    close(false)
+end
+
+Events.on("ui:message", function(_, data)
+    local act = shown and type(data) == "table" and asks[data.ask]
+    if act then
+        act(data)
+    end
+end)
+
+-- An open shop closes when the player leaves the car, or it goes.
+Thread.spawn(function()
+    while true do
+        Thread.sleep(LIVE_MS)
+        if shown and (not ENTITY.DoesEntityExist(car) or driven() ~= car) then
+            close(false)
+        end
+    end
+end)
+
+Events.on("resource:stopping", function()
+    close(false)
+end)

@@ -1,0 +1,89 @@
+/* After the game's own mod shops: no boxed panel, a fade down the left, a
+   white bar for what is picked, condensed capitals, and the car card and keys
+   bottom right. Fonts are under the SIL OFL (fonts/Barlow-OFL.txt). */
+@font-face { font-family: Barlow; font-weight: 400; src: url("fonts/Barlow-400.latin.woff2") format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; src: url("fonts/Barlow-600.latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("fonts/BarlowCondensed-600.latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url("fonts/BarlowCondensed-700.latin.woff2") format("woff2"); }
+
+:root {
+  --ink: #14161d;          /* on white */
+  --pink: #ff4fa3;
+  --deep-pink: #a3134f;    /* on white */
+  --soft: rgba(255, 255, 255, 0.72);
+  --line: rgba(255, 255, 255, 0.16);
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+body { color: #ffffff; font: 17px/1.3 Barlow, system-ui, sans-serif; user-select: none; text-shadow: var(--shadow); }
+h1, p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+#fade { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(8, 10, 22, 0.86) 0%, rgba(8, 10, 22, 0.55) 24%, rgba(8, 10, 22, 0) 46%),
+              linear-gradient(0deg, rgba(8, 10, 22, 0.6) 0%, rgba(8, 10, 22, 0) 24%); }
+
+h1 { font: 700 34px/1 var(--display); text-transform: uppercase; }
+#cash { position: absolute; right: 40px; top: 32px; font: 700 26px var(--display); }
+
+#menu { position: absolute; left: 48px; top: 36px; bottom: 28px; width: min(420px, calc(100vw - 96px)); display: flex; flex-direction: column; }
+#front { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+
+/* Sections, as the game's tab row */
+#tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+#tabs button { height: 26px; padding: 0 9px; border: 0; background: transparent; font: 600 16px var(--display); text-transform: uppercase; text-shadow: var(--shadow); }
+#tabs button[aria-selected="true"] { background: #ffffff; color: var(--ink); text-shadow: none; }
+.key { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 5px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.9); color: var(--ink); font: 700 12px Barlow, sans-serif; text-shadow: none; }
+
+/* Rows: one part each, the picked one a white bar */
+#slots { margin-top: 10px; overflow-y: auto; scrollbar-width: none; min-height: 0; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; font-weight: 400; text-shadow: var(--shadow); }
+.row span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small { flex: none; font-size: 14px; font-weight: 600; color: var(--soft); }
+.row small.on { color: var(--pink); }
+.row[aria-selected="true"] { background: linear-gradient(90deg, #ffffff 0%, #ffffff 70%, rgba(255, 255, 255, 0.55) 100%); color: var(--ink); border-bottom-color: transparent; text-shadow: none; }
+.row[aria-selected="true"] small { color: var(--deep-pink); }
+
+/* One part */
+#part { flex: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+#crumb { font: 600 22px var(--display); text-transform: uppercase; color: rgba(255, 255, 255, 0.85); }
+#pick { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+#price { font: 700 40px/1 var(--display); }
+#option.misfit { opacity: 0.5; text-decoration: line-through; }
+#option { font: 700 24px var(--display); text-transform: uppercase; }
+#count { display: flex; align-items: center; gap: 8px; font: 600 18px var(--display); }
+
+#status { display: flex; align-items: center; gap: 8px; min-height: 30px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.2); font-size: 16px; }
+#status:empty { border-top-color: transparent; }
+#status::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ffffff; }
+#status:empty::before { display: none; }
+#status.bad::before { background: var(--pink); }
+
+/* The car card, with the basket where the game shows stats */
+#card { position: absolute; right: 40px; bottom: 72px; width: 330px; text-shadow: none; }
+#car-top { position: relative; display: flex; flex-direction: column; padding: 12px 14px; border-radius: 3px 3px 0 0; overflow: hidden; background: linear-gradient(90deg, rgba(26, 34, 78, 0.92), rgba(40, 52, 110, 0.78)); }
+#watermark { position: absolute; right: 10px; top: 4px; font: italic 700 40px var(--display); text-transform: uppercase; color: rgba(255, 255, 255, 0.12); white-space: nowrap; }
+#brand { font: 600 14px var(--display); text-transform: uppercase; color: rgba(255, 255, 255, 0.8); }
+#car-name { font: 700 18px var(--display); text-transform: uppercase; }
+#basket { padding: 6px 14px 12px; border-radius: 0 0 3px 3px; background: rgba(12, 16, 40, 0.82); }
+.line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.18); font: 600 15px var(--display); text-transform: uppercase; }
+.line b { font-weight: 700; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line.total { border: 0; padding-top: 8px; font-size: 15px; }
+.line.total b { font-size: 20px; }
+.line.empty { border: 0; color: var(--soft); text-transform: none; font: 15px Barlow, sans-serif; }
+
+/* Keys, bottom right */
+#keys { position: absolute; right: 40px; bottom: 28px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 22px; font: 600 16px var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+#keys button { display: flex; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; text-transform: uppercase; text-shadow: var(--shadow); }
+#keys button:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-height: 700px) {
+  #card { bottom: 64px; }
+  .row { height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

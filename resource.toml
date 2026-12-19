@@ -1,0 +1,21 @@
+dependencies = ["vehicles"]
+
+[resource]
+description = "A mod shop for the car you drive, opened with /modshop anywhere: bodywork, wheels, engine, interior, respray and extras from the game's own parts, previewed on the car and bought together. With restricted = true in config.lua, players need command.modshop."
+version = "0.1.0"
+
+[scripts]
+shared = ["config.lua"]
+server = ["server.lua"]
+client = ["@vehicles/names.lua", "catalogue.lua", "client.lua"]
+
+[files]
+ui = [
+    "ui/modshop.html",
+    "ui/modshop.css",
+    "ui/modshop.js",
+    "ui/fonts/Barlow-400.latin.woff2",
+    "ui/fonts/Barlow-600.latin.woff2",
+    "ui/fonts/BarlowCondensed-600.latin.woff2",
+    "ui/fonts/BarlowCondensed-700.latin.woff2",
+]

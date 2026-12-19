@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mod shop</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'">
+<link rel="stylesheet" href="modshop.css">
+</head>
+<body>
+<!-- Laid out like the game's own mod shops: the menu on a fade down the left,
+     the car in the middle, the car card and the keys bottom right. -->
+<div id="fade" aria-hidden="true"></div>
+<p id="cash"></p>
+
+<main id="menu" aria-label="Mod shop">
+  <!-- The front page: the sections and the parts of one -->
+  <section id="front">
+    <h1>Mod shop</h1>
+    <div id="tabs" role="tablist" aria-label="Sections"></div>
+    <div id="slots" role="listbox" aria-label="Parts"></div>
+  </section>
+
+  <!-- One part: its options, flipped through and previewed on the car -->
+  <section id="part" hidden>
+    <p id="crumb"></p>
+    <h1 id="part-name"></h1>
+    <div id="pick">
+      <p id="price"><b id="price-now"></b></p>
+      <p id="option"></p>
+      <p id="count"><button type="button" class="key" id="prev" aria-label="Previous option">A</button><span id="index"></span><button type="button" class="key" id="next" aria-label="Next option">D</button></p>
+    </div>
+  </section>
+
+  <p id="status" role="status"></p>
+</main>
+
+<aside id="card" aria-label="Your car">
+  <div id="car-top">
+    <span id="watermark" aria-hidden="true"></span>
+    <span id="brand"></span>
+    <b id="car-name"></b>
+  </div>
+  <div id="basket"></div>
+</aside>
+
+<nav id="keys" aria-label="Keys"></nav>
+<script src="modshop.js"></script>
+</body>
+</html>

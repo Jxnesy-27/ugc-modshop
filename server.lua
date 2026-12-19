@@ -1,0 +1,42 @@
+-- The half of the mod shop that decides who may open it, and tells other
+-- resources what was bought. Parts change in the player's game (client.lua);
+-- others see them on the car without any help (N143).
+--
+-- With CONFIG.restricted, a player needs command.modshop.
+--
+-- For other server resources:
+--   Events.on("modshop:bought", function(_, player, model, total, parts) end)
+-- model is the vehicle's model name, total what was charged (0 with
+-- CONFIG.pay = "free"), parts a list of "Slot: Part" lines.
+
+local MAX_PARTS = 64
+local MOST = 10000000      -- a total past this is a lie
+
+Net.expose("modshop:ask", { args = {}, rate = "2/s" })
+Net.expose("modshop:bought", { args = { "string", "integer", "table" }, rate = "10/m" })
+
+Events.on("modshop:ask", function(ctx)
+    local player = ctx.source
+    if CONFIG.restricted and not Permissions.has(player, "command." .. CONFIG.command) then
+        Net.toClient(player, "modshop:told", "You may not use the mod shop here.", true)
+        return
+    end
+    Net.toClient(player, "modshop:open")
+end)
+
+Events.on("modshop:bought", function(ctx, model, total, parts)
+    if #model > 64 or total < 0 or total > MOST then
+        return
+    end
+    local list = {}
+    for i, line in ipairs(parts) do
+        if i > MAX_PARTS then
+            break
+        end
+        if type(line) == "string" then
+            list[#list + 1] = line:sub(1, 96)
+        end
+    end
+    Log.info(("player %d bought %d part(s) for %s, $%d: %s"):format(ctx.source, #list, model, total, table.concat(list, ", ")))
+    Events.emit("modshop:bought", ctx.source, model, total, list)
+end)
