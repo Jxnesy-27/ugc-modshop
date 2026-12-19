@@ -28,6 +28,20 @@ Commands.register {
     end,
 }
 
+if CONFIG.partLogCommand then
+    Commands.register {
+        name = CONFIG.partLogCommand,
+        help = "Write the parts of the car you sit in to ugc.log, and what changed since last time",
+        restricted = CONFIG.restricted or nil,
+        run = function(ctx)
+            if ctx.source == 0 then
+                return Log.warn("/" .. CONFIG.partLogCommand .. " can only be used by a player")
+            end
+            Net.toClient(ctx.source, "modshop:partlog")
+        end,
+    }
+end
+
 -- The key, or the client's own console.
 Events.on("modshop:ask", function(ctx)
     local player = ctx.source
