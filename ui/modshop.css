@@ -84,6 +84,7 @@ h1 { font: 700 34px/1 var(--display); text-transform: uppercase; }
 #keys { position: absolute; right: 40px; bottom: 28px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 22px; font: 600 16px var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
 #keys button { display: flex; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; text-transform: uppercase; text-shadow: var(--shadow); }
 #keys button:disabled { opacity: 0.45; cursor: default; }
+#keys .hint { display: flex; align-items: center; gap: 7px; }
 
 @media (max-height: 700px) {
   #card { bottom: 64px; }

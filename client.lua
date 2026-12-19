@@ -87,6 +87,21 @@ local function rimStyles(kind)
     return CONFIG.rims
 end
 
+-- Whether a part that isn't made for one model suits this type of vehicle
+-- (CONFIG.bikeKinds, bikeResprays, onlyFor).
+local function suits(kind, cat, name)
+    local bike = CONFIG.bikeKinds[kind] == true
+    if cat:sub(1, 8) == "respray_" then
+        if bike then
+            return CONFIG.bikeResprays[cat] == true
+        end
+    elseif bike ~= (name:find("_bk", 1, true) ~= nil) then
+        return false
+    end
+    local only = CONFIG.onlyFor[cat]
+    return only == nil or only[kind] == true
+end
+
 -- Every slot this car may have, each listing its parts as { label, part }.
 local function build(model, kind)
     local found = {}    -- cat -> list of { label, part }
@@ -107,10 +122,14 @@ local function build(model, kind)
         add(row[1], row[3], model .. "_" .. row[2])
     end
     for _, row in ipairs(MODS.shared) do
-        add(row[1], row[3], row[2])
+        if suits(kind, row[1], row[2]) then
+            add(row[1], row[3], row[2])
+        end
     end
     for _, row in ipairs(MODS.respray) do
-        add("respray_" .. row[1], row[3], row[2])
+        if suits(kind, "respray_" .. row[1], row[2]) then
+            add("respray_" .. row[1], row[3], row[2])
+        end
     end
 
     local slots = {}

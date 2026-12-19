@@ -11,6 +11,19 @@ CONFIG = {
     -- Fastest the car may move when the shop opens, metres a second.
     stillSpeed = 1.5,
 
+    -- Which vehicles get the parts that aren't made for one model (catalogue
+    -- shared and respray). Types are the vehicles resource's: sedan, coupe,
+    -- muscle, sports, super, suv, pickup, van, utility, motorcycle, ...
+    -- Bikes get only shared parts made for bikes (names with _bk) and the
+    -- resprays in bikeResprays; every other vehicle gets the rest.
+    bikeKinds = { motorcycle = true, bicycle = true, quad = true, mobility_scooter = true },
+    bikeResprays = { respray_brake_caliper = true, respray_eng_exh_tips = true },
+    -- Categories offered only to these types (a category not here: every car).
+    onlyFor = {
+        plaque = { sedan = true, coupe = true, muscle = true },  -- lowrider plaques
+        respray_ext_bedliner = { pickup = true, utility = true },
+    },
+
     -- The camera (camera.lua). Outside it circles the car: angles in degrees
     -- from the car's front (left is positive), distances in metres.
     camera = {

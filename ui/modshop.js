@@ -92,14 +92,18 @@ function showKeys() {
         ? [["Browse", "A D", null], ["Back", "Esc", back]]
         : [["Revert all", "R", revert], ["Buy", "B", buy], ["Select", "Enter", open], ["Exit", "Esc", close]]
     // The camera's keys, when the game gave the shop one (camera.lua).
-    if (state.view) keys.unshift(["Look", "Drag", null], [state.view === "inside" ? "Outside" : "Interior", "C", switchView])
+    if (state.view) {
+        const cam = [["Look", "Drag", null], [state.view === "inside" ? "Outside" : "Interior", "C", switchView]]
+        if (state.view === "outside") cam.splice(1, 0, ["Zoom", "Scroll", null])
+        keys.unshift(...cam)
+    }
     document.body.classList.toggle("can-turn", !!state.view)
     const empty = !list(state.basket).length
-    $("keys").replaceChildren(...keys.map(([label, k, act]) => {
-        const button = el("button", { onclick: () => act?.(), disabled: !act || (empty && (k === "B" || k === "R")) },
-            el("span", { textContent: label }), key(k))
-        return button
-    }))
+    // Without an action it's a hint how to do something with the mouse or
+    // keys, not a button: shown as plain text.
+    $("keys").replaceChildren(...keys.map(([label, k, act]) => act
+        ? el("button", { onclick: () => act(), disabled: empty && (k === "B" || k === "R") }, el("span", { textContent: label }), key(k))
+        : el("span", { className: "hint" }, el("span", { textContent: label }), key(k))))
 }
 
 function showStatus() {
