@@ -27,6 +27,18 @@ CONFIG = {
         respray_ext_bedliner = { pickup = true, utility = true },
     },
 
+    -- Parts that aren't made for one model, offered only to models the game
+    -- gives a matching mod slot (SLOTS in catalogue.lua, from the hash
+    -- database's slotid_vmod_<model>_base_<slot>): a towbar only where there
+    -- is a towing slot. Each slot name was tried against every model, so a
+    -- model without it lacks it. A category not here, or a model without slot
+    -- data, goes by the vehicle type rules above. Only towing is checked: it
+    -- is the one category of shared parts that has a slot of its own in the
+    -- data. Seats, steering, brake discs, rims, resprays and bike parts fit
+    -- by slots the data doesn't name.
+    slotFor = {
+        towing = { "towing" },
+    },
     -- The camera (camera.lua). Outside it circles the car: angles in degrees
     -- from the car's front (left is positive), distances in metres.
     camera = {

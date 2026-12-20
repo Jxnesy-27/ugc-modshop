@@ -87,9 +87,30 @@ local function rimStyles(kind)
     return CONFIG.rims
 end
 
--- Whether a part that isn't made for one model suits this type of vehicle
+-- Whether the game gives `model` a mod slot for category `cat`: true or false
+-- when the catalogue knows (CONFIG.slotFor, SLOTS), nil when it can't say.
+local function hasSlot(model, cat)
+    local have, wanted = SLOTS and SLOTS[model], CONFIG.slotFor and CONFIG.slotFor[cat]
+    if not have or not wanted then
+        return nil
+    end
+    for _, mine in ipairs(have) do
+        for _, w in ipairs(wanted) do
+            if mine == w then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Whether a part that isn't made for one model suits this vehicle: by its
+-- mod slots where the catalogue knows them, else by its type
 -- (CONFIG.bikeKinds, bikeResprays, onlyFor).
-local function suits(kind, cat, name)
+local function suits(model, kind, cat, name)
+    if hasSlot(model, cat) == false then
+        return false
+    end
     local bike = CONFIG.bikeKinds[kind] == true
     if cat:sub(1, 8) == "respray_" then
         if bike then
@@ -122,12 +143,12 @@ local function build(model, kind)
         add(row[1], row[3], model .. "_" .. row[2])
     end
     for _, row in ipairs(MODS.shared) do
-        if suits(kind, row[1], row[2]) then
+        if suits(model, kind, row[1], row[2]) then
             add(row[1], row[3], row[2])
         end
     end
     for _, row in ipairs(MODS.respray) do
-        if suits(kind, "respray_" .. row[1], row[2]) then
+        if suits(model, kind, "respray_" .. row[1], row[2]) then
             add("respray_" .. row[1], row[3], row[2])
         end
     end

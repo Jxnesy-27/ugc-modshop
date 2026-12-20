@@ -15,6 +15,10 @@ import sys
 db = pathlib.Path(sys.argv[1])
 
 names = set()
+# model -> the vehicle mod slots the game's catalogue gives it:
+# slotid_vmod_<model>_base_<slot>. Each known slot name was tried against
+# every model, so a model without one has no such slot.
+slots = {}
 for f in sorted((db / "data" / "community").glob("hashes_*.tsv")):
     for line in f.read_text(encoding="utf-8").splitlines()[1:]:
         _, found, sources = line.split("\t")
@@ -23,6 +27,9 @@ for f in sorted((db / "data" / "community").glob("hashes_*.tsv")):
         for n in found.split(","):
             if n.startswith("vehiclemod_"):
                 names.add(n[len("vehiclemod_"):])
+            m = re.fullmatch(r"slotid_vmod_(.+?)_base_(.+)", n)
+            if m:
+                slots.setdefault(m.group(1), set()).add(m.group(2))
 
 labels = {}
 for line in (db / "data" / "save" / "items.tsv").read_text(encoding="utf-8").splitlines()[1:]:
@@ -144,5 +151,11 @@ for model in sorted(by_model):
     for cat, rest, lab in by_model[model]:
         out.write(f"            {{ {q(cat)}, {q(rest)}, {q(lab)} }},\n")
     out.write("        },\n")
-out.write("    },\n}\n")
+out.write("    },\n}\n\n")
+out.write("-- model -> its vehicle mod slots that the database names\n")
+out.write("-- (slotid_vmod_<model>_base_<slot>); each slot name was tried on every model.\n")
+out.write("SLOTS = {\n")
+for model in sorted(slots):
+    out.write(f"    [{q(model)}] = {{ {', '.join(q(x) for x in sorted(slots[model]))} }},\n")
+out.write("}\n")
 print(f"{len(names)} names, {len(left)} left out: {' '.join(left)}", file=sys.stderr)
