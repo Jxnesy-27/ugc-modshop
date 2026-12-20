@@ -7,6 +7,10 @@
 -- tyre or rim size item, or of either with "vehiclemod_" in front. Each new
 -- part's slot is asked of the game too (VEHICLE.N_0xAC7E989CA0303B7A, what
 -- slot an item goes in), when the game answers.
+--
+-- /modparts probe needs no shop: it puts each guessed name on the car in
+-- turn. The game refuses a number its catalogue doesn't have, so what it
+-- takes is real; each is taken off again and the car put back as it was.
 
 local SHOWN_IN_CHAT = 8
 local last = {}            -- model key -> the parts at the last run
@@ -96,6 +100,80 @@ local function say(text)
     Events.emit("chat:add", { author = "Mod parts", text = text })
 end
 
+-- The car the player sits in, or nil.
+local function current()
+    local ped = PLAYER.PlayerPedId()
+    if PED.IsPedInAnyVehicle(ped, false, false, false) then
+        return PED.GetVehiclePedIsUsing(ped, false)
+    end
+end
+
+-- Puts `car` back to the parts in `was`.
+local function restore(car, was)
+    local keep = {}
+    for _, n in ipairs(was) do keep[n] = true end
+    local now = Vehicles.parts(car)
+    Thread.sleep(0)
+    local have = {}
+    for _, n in ipairs(now) do
+        have[n] = true
+        if not keep[n] then
+            pcall(Vehicles.removePart, car, n)
+            Thread.sleep(0)
+        end
+    end
+    for _, n in ipairs(was) do
+        if not have[n] then
+            pcall(Vehicles.addPart, car, n)
+            Thread.sleep(0)
+        end
+    end
+end
+
+local probing = false
+local probeStart            -- the car's parts when the probe began
+
+local function probe(car)
+    local was = Vehicles.parts(car)
+    probeStart = was
+    Thread.sleep(0)
+    known()
+    local skip = {}
+    for _, n in ipairs(was) do skip[n] = true end
+    local list = {}
+    for _, name in ipairs(guesses()) do
+        for _, full in ipairs({ name, "vehiclemod_" .. name }) do
+            list[#list + 1] = full
+        end
+    end
+    say(("Trying %d guessed tyre and rim size names on this car. Stay in it; this takes a minute or two."):format(#list))
+    Log.info(("mod parts probe: trying %d names"):format(#list))
+    local found = {}
+    for i, full in ipairs(list) do
+        if current() ~= car then
+            restore(car, was)
+            return say(("Stopped: you left the car after %d of %d. Found %d so far (in ugc.log)."):format(i - 1, #list, #found))
+        end
+        local n = Hash.joaat(full)
+        if not skip[n] then
+            local ok, took = pcall(Vehicles.addPart, car, n)
+            Thread.sleep(0)
+            if ok and took then
+                found[#found + 1] = full
+                Log.info("mod parts probe: the game has " .. describe(n))
+                say("Found " .. full)
+                restore(car, was)
+            end
+        end
+        if i % 500 == 0 then
+            say(("%d of %d tried, %d found."):format(i, #list, #found))
+        end
+    end
+    restore(car, was)
+    Log.info(("mod parts probe: done, %d found: %s"):format(#found, table.concat(found, ", ")))
+    say(("Done: the game has %d of the %d names. The car is as it was. Details in ugc.log."):format(#found, #list))
+end
+
 local function run()
     local ped = PLAYER.PlayerPedId()
     if not PED.IsPedInAnyVehicle(ped, false, false, false) then
@@ -147,7 +225,27 @@ local function run()
     end
 end
 
-Events.on("modshop:partlog", function()
+Events.on("modshop:partlog", function(_, what)
+    if what == "probe" then
+        local car = current()
+        if not car then
+            return say("Get in a vehicle first.")
+        end
+        if probing then
+            return say("A probe is already running.")
+        end
+        probing = true
+        Thread.spawn(function()
+            local ok, err = pcall(probe, car)
+            probing = false
+            if not ok then
+                Log.warn("/modparts probe: " .. tostring(err))
+                say("The probe stopped: " .. tostring(err))
+                if probeStart then pcall(restore, car, probeStart) end
+            end
+        end)
+        return
+    end
     Thread.spawn(function()
         local ok, err = pcall(run)
         if not ok then

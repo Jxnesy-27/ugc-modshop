@@ -31,13 +31,14 @@ Commands.register {
 if CONFIG.partLogCommand then
     Commands.register {
         name = CONFIG.partLogCommand,
-        help = "Write the parts of the car you sit in to ugc.log, and what changed since last time",
+        help = "Write the parts of the car you sit in to ugc.log, and what changed since last time. 'probe': find which guessed tyre and rim size items the game has",
         restricted = CONFIG.restricted or nil,
-        run = function(ctx)
+        params = { { name = "what", type = "string", optional = true } },
+        run = function(ctx, args)
             if ctx.source == 0 then
                 return Log.warn("/" .. CONFIG.partLogCommand .. " can only be used by a player")
             end
-            Net.toClient(ctx.source, "modshop:partlog")
+            Net.toClient(ctx.source, "modshop:partlog", args.what or "")
         end,
     }
 end
