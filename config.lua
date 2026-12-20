@@ -42,7 +42,7 @@ CONFIG = {
     -- The menu's sections, in order, and the categories in each.
     sections = {
         { id = "body", title = "Bodywork", cats = { "bonnet", "catches", "bumper_f", "bumper_r", "splitter", "diffuser", "skirts", "spoiler", "scoop", "roof", "bodykit", "bullbar", "skidplate", "towing", "truckbed", "wheeliebar", "chute", "derby" } },
-        { id = "wheels", title = "Wheels", cats = { "rims" } },
+        { id = "wheels", title = "Wheels", cats = { "rims", "tyres", "rimsize" } },
         { id = "engine", title = "Engine", cats = { "intake", "exhaust", "brakes", "turbo", "transmission", "engine", "nitrous" } },
         { id = "interior", title = "Interior", cats = { "seats", "steering", "cage" } },
         { id = "respray", title = "Respray", cats = { "respray_ext_bonnet", "respray_ext_bumper_f", "respray_ext_bumper_r", "respray_ext_mirrors", "respray_ext_roof", "respray_ext_trim1", "respray_ext_bedliner", "respray_brake_caliper", "respray_eng_exh_tips", "respray_int_stitching" } },
@@ -62,7 +62,7 @@ CONFIG = {
         towing = { "Towing", 300, true }, truckbed = { "Truck bed", 600, true },
         wheeliebar = { "Wheelie bar", 600, true }, chute = { "Drag chute", 800, true },
         derby = { "Derby armour", 900, true },
-        rims = { "Rims", 1800 },
+        rims = { "Rims", 1800 }, tyres = { "Tyres", 700 }, rimsize = { "Rim size", 500 },
         intake = { "Intakes", 900, true }, exhaust = { "Exhaust", 800 }, brakes = { "Brake discs", 1000 },
         turbo = { "Turbo", 5000, true }, transmission = { "Transmission", 4000 }, engine = { "Engine", 6000 },
         nitrous = { "Nitrous", 3000, true },
@@ -79,6 +79,25 @@ CONFIG = {
         sissybar = { "Sissy bar", 250, true }, windshield = { "Windshield", 300, true },
         tank = { "Fuel tank", 500 }, sprocket = { "Sprocket", 300 }, extras = { "Rear extras", 300, true },
     },
+
+    -- Tyres: { the game's name, what the menu calls it }. Not in the hash
+    -- database: found in the game with /modparts probe (N208).
+    tyres = {
+        { "tyre_car_001", "Standard" }, { "tyre_lowpro_001", "Low profile 1" }, { "tyre_lowpro_002", "Low profile 2" },
+        { "tyre_race_001", "Race 1" }, { "tyre_race_002", "Race 2" }, { "tyre_track_001", "Track 1" },
+        { "tyre_track_002", "Track 2" }, { "tyre_drift_001", "Drift 1" }, { "tyre_drift_002", "Drift 2" },
+        { "tyre_drift_003", "Drift 3" }, { "tyre_drift_004", "Drift 4" }, { "tyre_drift_005", "Drift 5" },
+        { "tyre_drag_001", "Drag 1" }, { "tyre_drag_002", "Drag 2" }, { "tyre_vdrag_002", "Vintage drag" },
+        { "tyre_muscle_001", "Muscle 1" }, { "tyre_muscle_002", "Muscle 2" }, { "tyre_lowrider_001", "Lowrider 1" },
+        { "tyre_lowrider_002", "Lowrider 2" }, { "tyre_vintage_001", "Vintage 1" }, { "tyre_vintage_002", "Vintage 2" },
+        { "tyre_rally_001", "Rally 1" }, { "tyre_rally_002", "Rally 2" }, { "tyre_offroad_001", "Off-road 1" },
+        { "tyre_offroad_002", "Off-road 2" }, { "tyre_mud_001", "Mud" }, { "tyre_monster_001", "Monster 1" },
+        { "tyre_monster_002", "Monster 2" }, { "tyre_truck_001", "Truck" }, { "tyre_dump_001", "Dump truck" },
+        { "tyre_tractor_001", "Tractor" }, { "tyre_motorbike_001", "Motorbike" },
+    },
+    -- Rim size steps the game has: cmn_statmod_rim_size_decrease_01 to _15
+    -- and _increase_00 to _20 (found with /modparts probe).
+    rimSizes = { smallest = 15, largest = 20 },
 
     -- Rim styles: { the catalogue's name, what the menu calls it }. Cars get
     -- `rims`, motorcycles `bikeRims`, quads `quadRims`.

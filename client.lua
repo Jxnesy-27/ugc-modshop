@@ -156,7 +156,23 @@ local function build(model, kind)
     slotById = {}
     for _, section in ipairs(CONFIG.sections) do
         for _, cat in ipairs(section.cats) do
-            if cat == "rims" then
+            if cat == "tyres" then
+                local parts = {}
+                for _, t in ipairs(CONFIG.tyres) do
+                    parts[#parts + 1] = { label = t[2], fits = fits(t[1]) }
+                end
+                slot("tyres", "tyres", CONFIG.categories.tyres[1], section.id, parts)
+            elseif cat == "rimsize" then
+                -- Smallest to largest.
+                local parts = {}
+                for n = CONFIG.rimSizes.smallest, 1, -1 do
+                    parts[#parts + 1] = { label = ("Smaller %d"):format(n), fits = fits(("cmn_statmod_rim_size_decrease_%02d"):format(n)) }
+                end
+                for n = 0, CONFIG.rimSizes.largest do
+                    parts[#parts + 1] = { label = n == 0 and "Standard" or ("Larger %d"):format(n), fits = fits(("cmn_statmod_rim_size_increase_%02d"):format(n)) }
+                end
+                slot("rimsize", "rimsize", CONFIG.categories.rimsize[1], section.id, parts)
+            elseif cat == "rims" then
                 -- One slot a style, all of them the car's one set of rims.
                 for _, style in ipairs(rimStyles(kind)) do
                     local numbers = MODS.rims[style[1]]
@@ -235,6 +251,59 @@ local function fit(o, cat)
     end
     Log.info(("the game took neither number for %s: %08X, %08X"):format(o.label, o.fits[1], o.fits[2]))
     return false
+end
+
+-- The slot the game puts part `n` in (nil if none), and false if the game
+-- can't say at all.
+local asked = 0
+local function slotOf(n)
+    local ok, slot = pcall(VEHICLE.N_0xAC7E989CA0303B7A, n >= 0x80000000 and n - 0x100000000 or n)
+    asked = asked + 1
+    if asked % 10 == 0 then
+        Thread.sleep(0)
+    end
+    if not ok then
+        return nil, false
+    end
+    if math.tointeger(slot) and slot ~= 0 then
+        return slot & 0xFFFFFFFF, true
+    end
+    return nil, true
+end
+
+-- Most of a car's own parts have no name we know, so a new part would go on
+-- beside them and "As it came" couldn't find them. The game says which slot
+-- each part goes in: one in the slot of a category's options is that
+-- category's.
+local function learnSlots()
+    local catBySlot, seen = {}, {}
+    for _, s in ipairs(menu) do
+        local o = s.options[#s.options]
+        if not seen[s.cat] and o.fits then
+            seen[s.cat] = true
+            for _, n in ipairs(o.fits) do
+                local slot, answers = slotOf(n)
+                if not answers then
+                    return
+                end
+                if slot then
+                    catBySlot[slot] = catBySlot[slot] or s.cat
+                    break
+                end
+            end
+        end
+    end
+    local learnt = 0
+    for _, p in ipairs(original) do
+        if not catOf[p] then
+            local slot = slotOf(p)
+            if slot and catBySlot[slot] then
+                catOf[p] = catBySlot[slot]
+                learnt = learnt + 1
+            end
+        end
+    end
+    Log.info(("mod shop: %d of the car's own parts placed by slot"):format(learnt))
 end
 
 local function originalOf(cat)
@@ -442,6 +511,7 @@ local function open()
     work(function()
         cashAmount = cash()
         Thread.sleep(0)
+        learnSlots()
     end)
 end
 
