@@ -6,8 +6,8 @@
 --
 -- For other server resources:
 --   Events.on("modshop:bought", function(_, player, model, total, parts) end)
--- model is the vehicle's model name, total what was charged (0 with
--- CONFIG.pay = "free"), parts a list of "Slot: Part" lines.
+-- model is the vehicle's model name, total what was charged (always 0 with
+-- CONFIG.pay = "free", the default), parts a list of "Slot: Part" lines.
 
 local MAX_PARTS = 64
 local MOST = 10000000      -- a total past this is a lie
@@ -56,6 +56,10 @@ end)
 Events.on("modshop:bought", function(ctx, model, total, parts)
     if #model > 64 or total < 0 or total > MOST then
         return
+    end
+    -- A free shop charged nothing, whatever a client claims.
+    if CONFIG.pay ~= "cash" then
+        total = 0
     end
     local list = {}
     for i, line in ipairs(parts) do

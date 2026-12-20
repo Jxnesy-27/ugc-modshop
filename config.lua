@@ -8,9 +8,10 @@ CONFIG = {
     -- Writes the parts of the car you sit in to ugc.log, and what changed
     -- since the last time (partlog.lua). nil turns it off.
     partLogCommand = "modparts",
-    -- "cash": players pay from their pocket. "free": nothing is charged
-    -- (another resource can still charge on modshop:bought, on the server).
-    pay = "cash",
+    -- "free": parts cost nothing and the shop says Apply (another resource
+    -- can still charge on modshop:bought, on the server). "cash": players
+    -- pay the categories' prices from their pocket.
+    pay = "free",
     -- Fastest the car may move when the shop opens, metres a second.
     stillSpeed = 1.5,
 

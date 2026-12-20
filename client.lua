@@ -56,6 +56,11 @@ for _, row in ipairs(NAMES) do
     byKey[Hash.modelKey(row[1])] = { model = row[1], label = row[2] or row[1], brand = row[3], kind = row[4] }
 end
 
+-- What a part of a category costs: nothing unless the shop takes cash.
+local function priceOf(cat)
+    return CONFIG.pay == "cash" and CONFIG.categories[cat][2] or 0
+end
+
 local function money(n)
     local text = tostring(math.floor(n))
     repeat
@@ -156,12 +161,13 @@ local function build(model, kind)
     local slots = {}
     local function slot(id, cat, label, section, parts)
         local about = CONFIG.categories[cat]
+        local price = priceOf(cat)
         local options = { { label = "As it came", price = 0, came = true } }
         if about[3] then
-            options[#options + 1] = { label = "None", price = about[2], none = true }
+            options[#options + 1] = { label = "None", price = price, none = true }
         end
         for _, p in ipairs(parts) do
-            options[#options + 1] = { label = p.label, price = about[2], fits = p.fits }
+            options[#options + 1] = { label = p.label, price = price, fits = p.fits }
             for k, n in ipairs(p.fits) do
                 catOf[n] = cat
                 wayOf[n] = k
@@ -511,8 +517,9 @@ local function open()
                 for i, o in ipairs(s.options) do
                     options[i] = o.label
                 end
-                local price = CONFIG.categories[s.cat][2]
-                slots[#slots + 1] = { id = s.id, label = s.label, options = options, price = price, priceText = money(price) }
+                local price = priceOf(s.cat)
+                local priceText = CONFIG.pay == "cash" and money(price) or "Free"
+                slots[#slots + 1] = { id = s.id, label = s.label, options = options, price = price, priceText = priceText }
             end
         end
         if #slots > 0 then
@@ -648,7 +655,11 @@ function asks.buy()
         original = ok and now or original
         Thread.sleep(0)
         picks = {}
-        say(total > 0 and ("Bought for %s."):format(money(total)) or "Done.")
+        if CONFIG.pay ~= "cash" then
+            say("Installed.")
+        else
+            say(total > 0 and ("Bought for %s."):format(money(total)) or "Done.")
+        end
     end)
 end
 

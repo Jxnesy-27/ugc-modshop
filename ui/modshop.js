@@ -90,7 +90,7 @@ function showCard() {
 function showKeys() {
     const keys = view === "part"
         ? [["Browse", "A D", null], ["Back", "Esc", back]]
-        : [["Revert all", "R", revert], ["Buy", "B", buy], ["Select", "Enter", open], ["Exit", "Esc", close]]
+        : [["Revert all", "R", revert], [menu.pay === "cash" ? "Buy" : "Apply", "B", buy], ["Select", "Enter", open], ["Exit", "Esc", close]]
     // The camera's keys, when the game gave the shop one (camera.lua).
     if (state.view) {
         const cam = [["Look", "Drag", null], [state.view === "inside" ? "Outside" : "Interior", "C", switchView]]
@@ -255,7 +255,7 @@ addEventListener("wheel", event => {
 
 const told = {
     menu(data) {
-        menu = { sections: list(data.sections), car: data.car ?? {} }
+        menu = { sections: list(data.sections), car: data.car ?? {}, pay: data.pay }
         tab = 0; row = 0; view = "front"
         show()
     },
