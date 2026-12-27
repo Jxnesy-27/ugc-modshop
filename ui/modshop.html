@@ -15,8 +15,9 @@
 <main id="menu" aria-label="Mod shop">
   <!-- The front page: the sections and the parts of one -->
   <section id="front">
-    <h1>Mod shop</h1>
+    <h1>Custom workshop</h1>
     <div id="tabs" role="tablist" aria-label="Sections"></div>
+    <p id="group-title" hidden></p>
     <div id="slots" role="listbox" aria-label="Parts"></div>
   </section>
 
@@ -27,6 +28,9 @@
     <div id="pick">
       <p id="price"><b id="price-now"></b></p>
       <p id="option"></p>
+      <div id="secondary" hidden></div>
+      <div id="filters" role="tablist" aria-label="Option families" hidden></div>
+      <div id="choices" role="listbox" aria-label="Available options"></div>
       <p id="count"><button type="button" class="key" id="prev" aria-label="Previous option">A</button><span id="index"></span><button type="button" class="key" id="next" aria-label="Next option">D</button></p>
     </div>
   </section>
@@ -40,6 +44,8 @@
     <span id="brand"></span>
     <b id="car-name"></b>
   </div>
+  <div id="ratings" hidden></div>
+  <div id="specs"></div>
   <div id="basket"></div>
 </aside>
 

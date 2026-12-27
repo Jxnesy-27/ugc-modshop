@@ -39,6 +39,12 @@ for line in (db / "data" / "save" / "items.tsv").read_text(encoding="utf-8").spl
         if cells[3]:
             labels[cells[1][len("vehiclemod_"):]] = cells[3]
 
+# Names read from the game's own item catalogue (contributed December 2026).
+for line in (db / "contributions" / "ram-extracted-names.tsv").read_text(encoding="utf-8").splitlines()[1:]:
+    n = line.split("\t")[1].lower()
+    if n.startswith("vehiclemod_"):
+        names.add(n[len("vehiclemod_"):])
+
 models = sorted(
     (line.split("\t")[1] for line in (db / "data" / "game" / "vehicles.tsv").read_text(encoding="utf-8").splitlines()[1:]),
     key=len,
@@ -47,6 +53,10 @@ models = sorted(
 
 # A model's part: the category of the first prefix that fits, in this order.
 MODEL_PARTS = [
+    # Liveries are in extras.lua; stickers and builds aren't parts of a model.
+    ("livery", None), ("liver_", None), ("excon", None), ("probuild", None), ("stickers", None), ("pv_preset", None), ("mis_", None),
+    ("bodywork_disable", None), ("brand_", None), ("cargo_", None), ("plate_position", None),
+    ("bumf_canards", "canards"), ("skirt_split", "skirts"), ("sidestep", "sidesteps"), ("handguards", "handguards"), ("mirrors", "mirrors"),
     ("dmg_", None), ("lights_bon", "lights"), ("lights_roof", "lights"), ("whaletail", "spoiler"),
     ("boot_spoiler", "spoiler"), ("roof_spoiler", "spoiler"), ("bonnet", "bonnet"),
     ("bumf_derby", "derby"), ("frame_derby", "derby"), ("nplate_derby", "derby"), ("scoop_derby", "derby"),
@@ -69,7 +79,8 @@ SHARED_PARTS = [
     ("cmn_towing", "towing"), ("towing", "towing"), ("brakedisc", "brakes"),
     ("cmn_statmod_induction_turbo", "turbo"), ("cmn_statmod_transmission", "transmission"),
     ("offroad_statmod_engine", "engine"), ("nitrous", "nitrous"), ("front_rear_lplate", "plates"),
-    ("lplate_mount", "plates"),
+    ("lplate_mount", "plates"), ("cmn_snorkel_offr", "snorkel"), ("cmn_lights_front", "lights_front"),
+    ("cmn_lights_roof", "lights_roof"), ("cmn_lights_truckbed", "lights_bed"),
 ]
 WORDS = {
     "histr": "Street", "offr": "Off-road", "mu": "Muscle", "hrmu": "Hot rod", "retro": "Retro",
@@ -80,7 +91,7 @@ WORDS = {
     "quadbk": "Quad", "f": "front", "r": "rear", "x1": "x1", "x2": "x2", "x8": "x8", "att": "",
     "bumf": "front bumper", "bumr": "rear bumper", "tb": "truck bed", "acc": "accessory", "ext": "extension",
     "int": "", "cmn": "", "stwheel": "steering wheel", "uni": "universal", "dside": "driver", "pside": "passenger",
-    "vstack": "velocity stacks", "hrmu_blower": "blower", "lplate": "plate", "leo": "police",
+    "vstack": "velocity stacks", "hrmu_blower": "blower", "lplate": "plate", "leo": "Leonida", "canards": "canards", "foglights": "fog lights", "lightbar": "light bar", "spotlight": "spotlights", "alt": "alternate",
 }
 
 def label(name):
@@ -112,8 +123,7 @@ for name in sorted(names):
         continue
     m = re.fullmatch(r"cmn_respray_(ext_trim1|ext_bumper_[fr]|eng_exh_tips|brake_caliper|(?:ext|int)_[a-z]+)_(.+)", name)
     if m:
-        respray.append((m.group(1), name, short(name, m.group(2))))
-        continue
+        continue  # panel materials and paints: extras.lua
     cat, after = category(name, SHARED_PARTS)
     if cat:
         shared.append((cat, name, short(name, after)))

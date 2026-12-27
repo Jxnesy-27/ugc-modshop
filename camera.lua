@@ -15,6 +15,7 @@ local cam                  -- the scripted camera, while the shop shows it
 local car
 local view = "outside"     -- or "inside"
 local yaw, pitch, distance -- where the player wants it (degrees, metres)
+local forward, side, height
 local now                  -- where it is, easing towards that: { yaw, pitch, distance }
 
 local function settings()
@@ -33,7 +34,8 @@ local function reset()
     else
         yaw, pitch, distance = 0.0, c.seat.pitch, 0.0
     end
-    now = { yaw = yaw, pitch = pitch, distance = distance }
+    forward, side, height = 0, 0, c.height
+    now = { yaw = yaw, pitch = pitch, distance = distance, forward = forward, side = side, height = height }
 end
 
 local function ease(dt)
@@ -41,6 +43,9 @@ local function ease(dt)
     now.yaw = now.yaw + (yaw - now.yaw) * k
     now.pitch = now.pitch + (pitch - now.pitch) * k
     now.distance = now.distance + (distance - now.distance) * k
+    now.forward = now.forward + (forward - now.forward) * k
+    now.side = now.side + (side - now.side) * k
+    now.height = now.height + (height - now.height) * k
 end
 
 -- The way `degrees` from the car's ahead, tipped `up` degrees: a unit vector.
@@ -55,7 +60,11 @@ local function aim()
     local from, at
     if view == "outside" then
         local centre = ENTITY.GetEntityCoords(car, true)
-        centre.z = centre.z + c.height
+        local ahead = towards(heading, 0, 0)
+        local left = towards(heading, 90, 0)
+        centre.x = centre.x + ahead.x * now.forward + left.x * now.side
+        centre.y = centre.y + ahead.y * now.forward + left.y * now.side
+        centre.z = centre.z + now.height
         local d = towards(heading, now.yaw, now.pitch)
         from = { x = centre.x + d.x * now.distance, y = centre.y + d.y * now.distance, z = centre.z + d.z * now.distance }
         at = centre
@@ -150,6 +159,43 @@ function ShopCam.switch()
     reset()
     lens()
     return view
+end
+
+-- Frame the selected component; dragging and zooming still work afterwards.
+function ShopCam.focus(cat)
+    if not cam then return end
+    local c = settings()
+    local inside = cat ~= nil and (cat:sub(1, 3) == "uph" or cat == "inttrim") or cat == "seats" or cat == "steering" or cat == "respray_int_stitching"
+    local newView = inside and "inside" or "outside"
+    if view ~= newView then
+        view = newView
+        reset()
+        lens()
+    end
+    if inside then return end
+    yaw, pitch, distance = c.yaw, c.pitch, c.distance
+    forward, side, height = 0, 0, c.height
+    if cat == "rims" or cat == "tyres" or cat == "rimsize" or cat == "brakes" or cat == "respray_brake_caliper"
+        or cat == "sidewall" or cat == "rimcolour" or cat == "rimfinish" or cat == "rimlayout" or cat == "rimoem" then
+        yaw, pitch, distance = 75, 3, 3.2
+        forward, side, height = 1.15, 0.65, -0.35
+    elseif cat == "plates" or cat == "platemount" then
+        yaw, pitch, distance = 180, 5, 3.0
+        forward, height = -2.0, 0.0
+    elseif cat == "bumper_r" or cat == "towing" or cat == "exhaust" or cat == "truckbed" or cat == "spoiler"
+        or cat == "respray_ext_bumper_r" or cat == "diffuser" or cat == "respray_ext_bedliner" or cat == "respray_eng_exh_tips"
+        or cat == "decal_r" or cat == "neon_r" or cat == "lights_bed" or cat == "respray_ext_spoiler_body" then
+        yaw, pitch, distance = 145, 13, 4.8
+        forward = -1.0
+    elseif cat == "bumper_f" or cat == "bullbar" or cat == "bonnet" or cat == "catches"
+        or cat == "respray_ext_bonnet" or cat == "scoop" or cat == "respray_ext_bumper_f" or cat == "splitter"
+        or cat == "decal_f" or cat == "canards" or cat == "neon_f" or cat == "lights_front" then
+        yaw, pitch, distance = 25, 14, 4.5
+        forward = 1.0
+    elseif cat == "roof" or cat == "lights" or cat == "respray_ext_roof" or cat == "roofcolour" or cat == "lights_roof" then
+        yaw, pitch, distance = 55, 30, 4.8
+        height = 1.0
+    end
 end
 
 -- "outside" or "inside"; nil without a camera.

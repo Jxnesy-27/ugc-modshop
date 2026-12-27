@@ -8,6 +8,8 @@
 -- part's slot is asked of the game too (VEHICLE.N_0xAC7E989CA0303B7A, what
 -- slot an item goes in), when the game answers.
 --
+-- /modparts check tries a sample of every category in extras.lua.
+--
 -- /modparts probe needs no shop: it puts each guessed name on the car in
 -- turn. The game refuses a number its catalogue doesn't have, so what it
 -- takes is real; each is taken off again and the car put back as it was.
@@ -66,7 +68,17 @@ local function known()
         end
     end
     for _, row in ipairs(MODS.shared) do add(row[2]) end
-    for _, row in ipairs(MODS.respray) do add(row[2]) end
+    for _, e in pairs(EXTRAS.cats) do
+        for _, row in ipairs(e.items) do add(e.prefix .. row[1]) end
+        if e.palette then
+            for _, row in ipairs(EXTRAS.colours) do add(e.prefix .. row[1]) end
+        end
+    end
+    for model, lists in pairs(EXTRAS.liveries) do
+        for _, rows in pairs(lists) do
+            for _, row in ipairs(rows) do add(model .. "_livery_" .. row[1]) end
+        end
+    end
     for model, rows in pairs(MODS.models) do
         for _, row in ipairs(rows) do add(model .. "_" .. row[2]) end
     end
@@ -130,8 +142,66 @@ local function restore(car, was)
     end
 end
 
+local probeStart            -- the car's parts when a probe or check began
+
+-- /modparts check: tries two parts of every category of extras.lua, and of the
+-- car's own liveries, by both numbers, and logs what each did to the car.
+local function check(car)
+    local was = Vehicles.parts(car)
+    probeStart = was
+    Thread.sleep(0)
+    known()
+    local key, model = ENTITY.GetEntityModel(car), nil
+    for _, row in ipairs(NAMES) do
+        if Hash.modelKey(row[1]) == key then model = row[1]; break end
+    end
+    local tries = {}
+    for cat, e in pairs(EXTRAS.cats) do
+        local rows = #e.items > 0 and e.items or EXTRAS.colours
+        for _, i in ipairs({ 1, math.max(2, #rows // 2) }) do
+            if rows[i] then tries[#tries + 1] = { cat, e.prefix .. rows[i][1] } end
+        end
+    end
+    for cat, rows in pairs(EXTRAS.liveries[model] or {}) do
+        for i = 1, math.min(2, #rows) do tries[#tries + 1] = { cat, model .. "_livery_" .. rows[i][1] } end
+    end
+    table.sort(tries, function(a, b) return a[1] .. a[2] < b[1] .. b[2] end)
+    say(("Trying %d parts on this %s. Stay in it."):format(#tries, model or "car"))
+    local took = 0
+    for _, t in ipairs(tries) do
+        if current() ~= car then
+            break
+        end
+        local result = "refused"
+        for _, full in ipairs({ t[2], "vehiclemod_" .. t[2] }) do
+            local before = Vehicles.parts(car)
+            Thread.sleep(0)
+            local ok, accepted = pcall(Vehicles.addPart, car, Hash.joaat(full))
+            Thread.sleep(0)
+            if ok and accepted then
+                local after, there, now, lines = Vehicles.parts(car), {}, {}, {}
+                for _, n in ipairs(before) do there[n] = true end
+                for _, n in ipairs(after) do
+                    now[n] = true
+                    if not there[n] then lines[#lines + 1] = "+" .. describe(n) end
+                end
+                for _, n in ipairs(before) do
+                    if not now[n] then lines[#lines + 1] = "-" .. describe(n) end
+                end
+                result = (#lines > 0 and "changed" or "no change") .. " as " .. full .. ": " .. table.concat(lines, "; ")
+                if #lines > 0 then took = took + 1 end
+                break
+            end
+        end
+        Log.info(("mod parts check: %s %s: %s"):format(t[1], t[2], result))
+        restore(car, was)
+        Thread.sleep(0)
+    end
+    restore(car, was)
+    say(("Done: %d of %d changed the car. It is as it was. Details in ugc.log."):format(took, #tries))
+end
+
 local probing = false
-local probeStart            -- the car's parts when the probe began
 
 local function probe(car)
     local was = Vehicles.parts(car)
@@ -226,7 +296,26 @@ local function run()
 end
 
 Events.on("modshop:partlog", function(_, what)
-    if what == "probe" then
+    if what == "stats" then
+        local car = current()
+        if not car then return say("Get in a vehicle first.") end
+        Thread.spawn(function()
+            local reads = {
+                { "estimated max speed", function() return VEHICLE.GetVehicleEstimatedMaxSpeed(car) end },
+                { "acceleration (selector 0)", function() return VEHICLE.GetVehicleAcceleration(car, 0) end },
+                { "engine health", function() return VEHICLE.GetVehicleEngineHealth(car) end },
+                { "body health", function() return VEHICLE.GetVehicleBodyHealth(car) end },
+            }
+            for _, read in ipairs(reads) do
+                local ok, value = pcall(read[2])
+                Log.info(("mod stats: %s = %s"):format(read[1], ok and tostring(value) or "unavailable"))
+                Thread.sleep(0)
+            end
+            say("Vehicle stat readings written to ugc.log.")
+        end)
+        return
+    end
+    if what == "probe" or what == "check" then
         local car = current()
         if not car then
             return say("Get in a vehicle first.")
@@ -236,7 +325,7 @@ Events.on("modshop:partlog", function(_, what)
         end
         probing = true
         Thread.spawn(function()
-            local ok, err = pcall(probe, car)
+            local ok, err = pcall(what == "check" and check or probe, car)
             probing = false
             if not ok then
                 Log.warn("/modparts probe: " .. tostring(err))
