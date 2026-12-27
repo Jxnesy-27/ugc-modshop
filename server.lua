@@ -54,6 +54,12 @@ Events.on("modshop:ask", function(ctx)
 end)
 
 Events.on("modshop:bought", function(ctx, model, total, parts)
+    -- The emit at the end of this handler uses the same name and comes back
+    -- here with the player id where the model is: only a client's call has a
+    -- string model.
+    if type(model) ~= "string" then
+        return
+    end
     if #model > 64 or total < 0 or total > MOST then
         return
     end
