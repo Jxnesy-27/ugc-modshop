@@ -152,6 +152,24 @@ function ShopCam.switch()
     return view
 end
 
+-- Goes to where a part of category `cat` shows best (CONFIG.camera.looks), or
+-- without one back to the usual place.
+function ShopCam.look(cat)
+    if not cam then return end
+    local c = settings()
+    local to = cat and c.looks and c.looks[cat]
+    local want = to == "inside" and "inside" or "outside"
+    if view ~= want then
+        ShopCam.switch()
+    end
+    if view == "inside" then return end
+    to = to or { c.yaw, c.pitch, c.distance }
+    -- The short way round, however far it was dragged.
+    yaw = now.yaw + (to[1] - now.yaw + 180.0) % 360.0 - 180.0
+    pitch = clamp(to[2] + 0.0, c.lowest, c.highest)
+    distance = clamp(to[3] + 0.0, c.nearest, c.furthest)
+end
+
 -- "outside" or "inside"; nil without a camera.
 function ShopCam.view()
     return cam and view or nil
