@@ -42,12 +42,32 @@ const section = () => menu.sections[tab] ?? { slots: [] }
 // of its own (`subs`).
 const rows = () => inside ? inside.subs : section().rows ?? []
 const lists = () => rows()[row]?.lists ?? []
-const listsOf = r => r.subs ? r.subs.flatMap(listsOf) : r.lists
+const listsOf = r => r.subs ? r.subs.flatMap(listsOf) : r.lists ?? []
 const slot = () => lists()[within]
-const picked = s => keyed(state.picks)[s.id] ?? 1
+// The stance: lists of steps, down and up from how the car came, for the front
+// wheels, the rear ones, or both at once.
+const dial = () => rows()[row]?.dial
+let axle = 0              // 0 both, 1 front, 2 rear
+const AXLES = ["Front and rear", "Front wheels", "Rear wheels"]
+const twoAxles = () => dial() && lists().length > 1
+const mate = () => twoAxles() && axle === 0 ? lists()[1] : null
+// The option of `other` with the same step as `s`'s option `i`; 0 if there is none.
+function stepOf(s, i, other) {
+    if (i === 1) return 1
+    const at = other.steps.indexOf(s.steps[i - 2])
+    return at < 0 ? 0 : at + 2
+}
+const mated = i => mate() ? stepOf(slot(), i, mate()) : 0
+// Its options from lowest to highest, with "Stock" between down and up.
+function places() {
+    const s = slot(), all = s.steps.map((by, i) => ({ by, i: i + 2 })).filter(o => !mate() || mated(o.i))
+    return [...all.filter(o => o.by < 0), { by: 0, i: 1 }, ...all.filter(o => o.by >= 0)].map(o => o.i)
+}
+// A stance the car has already counts as picked: "Stock" is as it was made.
+const picked = s => keyed(state.picks)[s.id] ?? keyed(state.bases)[s.id] ?? 1
 // Whether option `i` is what the car wears. A row's lists share one place on
 // the car: it is as it came only when nothing is picked from any of them.
-const worn = (s, i) => i > 1 ? picked(s) === i : lists().every(l => picked(l) === 1)
+const worn = (s, i) => dial() ? picked(s) === i && (!mate() || picked(mate()) === mated(i)) : i > 1 ? picked(s) === i : lists().every(l => picked(l) === 1)
 const misfit = (s, i) => list(keyed(state.misfits)[s.id]).includes(i)
 
 // Showing ------------------------------------------------------------------
@@ -67,7 +87,7 @@ function showSlots() {
             className: "row", role: "option", selected: i === row,
             onclick: () => { row = i; open() },
             onmousemove: () => { if (row !== i) { row = i; markRow() } },
-        }, el("span", { textContent: r.label }), ...(s ? [el("small", { textContent: s.options[picked(s) - 1] })] : []))
+        }, el("span", { textContent: r.label }), ...(s || r.about ? [el("small", { className: s ? "" : "about", textContent: s ? s.options[picked(s) - 1] : r.about })] : []))
     })
     const top = $("slots").scrollTop
     $("slots").replaceChildren(...all)
@@ -106,7 +126,9 @@ function showPart() {
     $("price").textContent = cursor === 1 ? "" : s.priceText
     $("option").textContent = o
     $("option").classList.toggle("misfit", misfit(s, cursor))
-    counted($("index"), cursor, s.options.length)
+    if (dial()) counted($("index"), places().indexOf(cursor) + 1, places().length)
+    else counted($("index"), cursor, s.options.length)
+    showGauge()
     showTiles()
 }
 
@@ -126,8 +148,18 @@ function readVariant() {
     const s = slot()
     variant = typesOf(s) ? Math.max(picked(typesOf(s)), s.along ? 2 : 1) : 1
 }
+// Where a stance step lies between the lowest and the highest, and the car's own.
+function showGauge() {
+    const on = view === "part" && !!dial()
+    $("gauge").hidden = !on
+    if (!on) return
+    const all = places(), at = i => `${all.length > 1 ? 100 * all.indexOf(i) / (all.length - 1) : 0}%`
+    $("gauge-stock").style.left = at(1)
+    $("gauge-at").style.left = at(cursor)
+}
 function showType() {
-    $("type").hidden = !painting()
+    $("type").hidden = !painting() && !(view === "part" && twoAxles())
+    if (view === "part" && twoAxles()) $("type-name").textContent = AXLES[axle]
     const types = typesOf(slot())
     // How swatches shine goes by the paint types' order; the last rim style is metal.
     // How swatches shine goes by the paint types' order; the last rim style is
@@ -137,7 +169,18 @@ function showType() {
     if (painting()) $("type-name").textContent = variant > 1 ? types.options[variant - 1] : `${types.variant[1]} as it came`
 }
 
+function goAxle(by) {
+    clearTimeout(settle)
+    axle = (axle + by + 3) % 3
+    within = axle === 2 ? 1 : 0
+    cursor = picked(slot())
+    if (!places().includes(cursor)) cursor = 1
+    show()
+    ask("look", { slot: slot().id })
+}
+
 function goType(by) {
+    if (view === "part" && twoAxles()) return goAxle(by)
     if (!painting()) return
     const types = typesOf(slot())
     const n = types.options.length - 1
@@ -155,7 +198,7 @@ $("type").onclick = () => goType(1)
 // picked one stays in the middle, where there are more than fit.
 let strip = null, stripFor = null
 function showLists() {
-    const several = view === "part" && lists().length > 1
+    const several = view === "part" && lists().length > 1 && !dial()
     $("menu").classList.toggle("lists", several)
     if (!several) {
         strip = stripFor = null
@@ -287,7 +330,7 @@ function showCard() {
 
 function showKeys() {
     const keys = view === "part"
-        ? [...(painting() ? [[`${typesOf(slot()).variant[1]} (${variant > 1 ? variant - 1 : "–"}/${typesOf(slot()).options.length - 1})`, "W S", () => goType(1)]] : []), ...(finishes[slot()?.group] ? [["Match body color", "Space", matchBody]] : []), ...(slot()?.options.length > LEAP ? [[`Skip ${LEAP}`, "PgUp PgDn", null]] : []), [menu.pay === "cash" ? "Buy" : "Apply", "B", buy], ["Back", "Esc", back]]
+        ? [...(twoAxles() ? [["Wheels", "W S", () => goAxle(1)]] : []), ...(painting() ? [[`${typesOf(slot()).variant[1]} (${variant > 1 ? variant - 1 : "–"}/${typesOf(slot()).options.length - 1})`, "W S", () => goType(1)]] : []), ...(finishes[slot()?.group] ? [["Match body color", "Space", matchBody]] : []), ...(slot()?.options.length > LEAP ? [[`Skip ${LEAP}`, "PgUp PgDn", null]] : []), ["Restore", "R", revert], [menu.pay === "cash" ? "Buy" : "Apply", "B", buy], ["Back", "Esc", back]]
         : [["Restore", "R", revert], [menu.pay === "cash" ? "Buy" : "Apply", "B", buy], ["Select", "Enter", open], inside ? ["Back", "Esc", back] : ["Exit", "Esc", close]]
     // The camera's keys, when the game gave the shop one (camera.lua).
     if (state.view) {
@@ -310,7 +353,8 @@ function showStatus() {
     else if (!text && view === "part") {
         const s = slot()
         if (s && misfit(s, cursor)) [text, bad] = ["Doesn't fit this car", true]
-        else if (s && cursor > 1 && worn(s, cursor)) text = "In your basket, on the car now"
+        else if (s && dial() && worn(s, cursor) && ![s, mate()].some(l => l && keyed(state.picks)[l.id])) text = "On the car now"
+        else if (s && (cursor > 1 || dial()) && worn(s, cursor)) text = "In your basket, on the car now"
         else if (s && cursor === 1 && worn(s, 1)) text = "As the car came in"
     }
     $("foot").classList.toggle("empty", !text && view === "front")
@@ -341,6 +385,7 @@ function show() {
 function open() {
     const r = rows()[row]
     if (!r) return
+    if (r.act) return void (state.busy || ask(r.act, { what: r.what }))
     // A group whose styles are picked first: each opens the same lists.
     const styles = !inside && finishes[r.group]
     if (r.subs || styles) {
@@ -354,6 +399,14 @@ function open() {
     // The list with something picked from it, else the first.
     within = Math.max(0, lists().findIndex(s => picked(s) > 1))
     view = "part"
+    if (r.dial) {
+        // Both, unless one was changed alone.
+        const [f, b] = r.lists
+        axle = 0
+        within = 0
+        if (b && picked(b) !== stepOf(f, picked(f), b)) axle = picked(f) > 1 ? 1 : 2
+        within = axle === 2 ? 1 : 0
+    }
     cursor = picked(slot())
     readVariant()
     if (r.style) {
@@ -407,8 +460,20 @@ function go(i) {
     showStatus()
     clearTimeout(settle)
     settle = setTimeout(() => {
-        if (!worn(s, cursor) && !misfit(s, cursor)) ask("pick", { slot: s.id, option: cursor, along: alongWith(s) })
+        if (dial()) {
+            const picks = { [s.id]: cursor }
+            if (mate()) picks[mate().id] = mated(cursor)
+            if (!worn(s, cursor) && !misfit(s, cursor)) ask("stance", { picks })
+        } else if (!worn(s, cursor) && !misfit(s, cursor)) ask("pick", { slot: s.id, option: cursor, along: alongWith(s) })
     }, SETTLE_MS)
+}
+
+// By places in the list, which for the stance aren't in the options' order.
+function move(by) {
+    if (view !== "part" || !slot()) return
+    if (!dial()) return go(cursor + by)
+    const all = places()
+    go(all[Math.max(0, Math.min(all.length - 1, all.indexOf(cursor) + by))])
 }
 
 function matchBody() {
@@ -420,12 +485,25 @@ function matchBody() {
 }
 
 const buy = () => list(state.basket).length && ask("buy")
-const revert = () => list(state.basket).length && ask("revert")
+// All of the basket, from the list or from inside a part: then the page goes back
+// to what the car has.
+let restoring = false
+function revert() {
+    clearTimeout(settle)
+    clearTimeout(settleType)
+    if (list(state.basket).length) {
+        restoring = true
+        ask("revert")
+    } else if (view === "part") {
+        cursor = picked(slot())
+        show()
+    }
+}
 const close = () => ask("close")
 const switchView = () => state.view && ask("view")
 
-$("prev").onclick = () => go(cursor - 1)
-$("next").onclick = () => go(cursor + 1)
+$("prev").onclick = () => move(-1)
+$("next").onclick = () => move(1)
 
 function moveTab(by) {
     const n = menu.sections.length
@@ -442,7 +520,7 @@ function moveRow(by) {
     markRow(true)
 }
 
-const step = by => view === "part" && lists().length > 1 ? goList(within + by) : moveTab(by)
+const step = by => view === "part" && lists().length > 1 && !dial() ? goList(within + by) : moveTab(by)
 
 // Esc closes as the key comes up, so the game never sees it go down.
 let closing = false
@@ -453,12 +531,11 @@ addEventListener("keydown", event => {
         q: () => step(-1), e: () => step(1),
         w: () => front ? moveRow(-1) : goType(-1), arrowup: () => front ? moveRow(-1) : goType(-1),
         s: () => front ? moveRow(1) : goType(1), arrowdown: () => front ? moveRow(1) : goType(1),
-        a: () => !front && go(cursor - 1), arrowleft: () => !front && go(cursor - 1),
-        d: () => !front && go(cursor + 1), arrowright: () => !front && go(cursor + 1),
-        pageup: () => !front && go(cursor - LEAP), pagedown: () => !front && go(cursor + LEAP),
+        a: () => move(-1), arrowleft: () => move(-1), d: () => move(1), arrowright: () => move(1),
+        pageup: () => move(-LEAP), pagedown: () => move(LEAP),
         enter: () => front ? open() : back(),
         backspace: () => (!front || inside) && back(),
-        " ": matchBody, b: buy, r: () => front && revert(), c: switchView,
+        " ": matchBody, b: buy, r: revert, c: switchView,
     }
     if (k === "escape") {
         event.preventDefault()
@@ -518,6 +595,12 @@ addEventListener("wheel", event => {
 // All a list's options: the named, then those the game has no name for, which
 // come as a count.
 function fill(s) {
+    if (s.dial) {
+        const [down, up] = s.dial.says
+        s.steps = list(s.steps)
+        s.options = ["Stock", ...s.steps.map(by => by ? `${by < 0 ? down : up} ${Math.abs(by)}` : "Stock")]
+        return
+    }
     s.options = [...s.named]
     for (let n = 1; n <= (s.numbered ?? 0); n++) s.options.push(`${s.numberedAs} ${n}`)
 }
@@ -529,6 +612,10 @@ const told = {
         for (const section of menu.sections) {
             section.rows = []
             for (const s of section.slots) {
+                if (s.act) {
+                    section.rows.push({ label: s.label, about: s.about, act: s.act, what: s.what, lists: [] })
+                    continue
+                }
                 s.named = list(s.options)
                 fill(s)
                 if (s.variant || s.finish) {
@@ -536,6 +623,11 @@ const told = {
                     continue
                 }
                 const last = section.rows.at(-1)
+                if (s.dial) {
+                    if (last?.dial?.title === s.dial.title) last.lists.push(s)
+                    else section.rows.push({ label: s.dial.title, dial: s.dial, lists: [s] })
+                    continue
+                }
                 if (s.under) {
                     const sub = { label: s.as, lists: [s] }
                     if (last?.under === s.under) last.subs.push(sub)
@@ -559,6 +651,13 @@ const told = {
     },
     state(data) {
         state = data
+        if (restoring && !state.busy && !list(state.basket).length) {
+            restoring = false
+            if (view === "part") {
+                cursor = picked(slot())
+                readVariant()
+            }
+        }
         if (follow && !state.busy) {
             follow = false
             const at = lists().findIndex(s => picked(s) > 1)

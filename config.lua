@@ -164,6 +164,7 @@ CONFIG = {
         { id = "body", title = "Bodywork", cats = { "bonnet", "respray_ext_bonnet", "catches", "spoiler", "respray_ext_spoiler", "bumper_f", "respray_ext_bumper_f", "bumper_r", "respray_ext_bumper_r", "splitter", "skirts", "respray_ext_skirts", "skirt_splitter", "respray_ext_skirt_splitter", "diffuser", "respray_ext_diffuser", "scoop", "respray_ext_scoop", "roof", "respray_ext_roof", "roof_attachments", "roof_accessories", "roof_spoiler", "sidesteps", "wing_mirrors", "respray_ext_mirrors", "respray_ext_trim1", "headlights", "headlight_tint", "lights", "aerials", "bodykit", "bullbar", "skidplate", "towing", "truckbed", "respray_ext_bedliner", "wheeliebar", "chute", "derby" } },
         { id = "engine", title = "Performance", cats = { "engine", "intake", "turbo", "transmission", "nitrous", "exhaust", "respray_eng_exh_tips", "exhaust_flame", "brakes" } },
         { id = "wheels", title = "Wheels", cats = { "tyres", "rims", "rimsize", "respray_brake_caliper", "spare_wheels" } },
+        { id = "stance", title = "Stance", cats = {} },
         { id = "interior", title = "Interior", cats = { "steering", "seats", "cage", "respray_int_stitching" } },
         { id = "bike", title = "Bike parts", cats = { "handlebars", "forks", "fairing", "mudguard_f", "mudguard_r", "sissybar", "windshield", "tank", "sprocket", "extras" } },
         { id = "styles", title = "Styles", cats = { "styles" } },
@@ -272,4 +273,36 @@ CONFIG = {
         { "motorbike_offroad", "Off-road" }, { "motorbike_classic", "Classic" }, { "motorbike_scooter", "Scooter" },
     },
     quadRims = { { "quad", "Quad" } },
+
+    -- The stance: how the wheels sit, a step at a time. Each is a part in a slot
+    -- of the front wheels' and one of the rear's (joaat(slot .. "_front")), or on
+    -- some vehicles one slot for all. Its steps' names end in one of `ways`, down
+    -- and up, and a number; 0 is as the car was made.
+    stance = {
+        { id = "height", title = "Ride Height", slot = "suspension", part = "suspension", ways = { "lower", "raise" }, says = { "Lower", "Higher" }, price = 600, look = { 90, 4, 5.0 } },
+        { id = "camber", title = "Camber", slot = "wheel_camber", part = "wheel_camber", says = { "Less", "More" }, price = 300 },
+        { id = "spacing", title = "Wheel Spacing", slot = "wheel_spacing", part = "wheel_spacing", says = { "Narrower", "Wider" }, price = 300 },
+        { id = "size", title = "Wheel Size", slot = 0x70CC453C, slotFront = 0x011A656D, slotRear = 0xF58F0E57, part = "wheel_size", says = { "Smaller", "Larger" }, price = 500, look = { 78, 2, 3.6 } },
+        { id = "width", title = "Wheel Width", slot = "wheel_width", part = "wheel_width", says = { "Narrower", "Wider" }, price = 500 },
+    },
+    stanceSteps = 30,          -- the highest number tried
+    -- Where the camera goes for the front and the rear wheels.
+    stanceLooks = { front = { 18, 3, 4.4 }, rear = { 162, 3, 4.4 } },
+
+    -- Max Out: the last part the game lists in each of these, which for the
+    -- first is the best, or the one in `best`: it lists brake discs by name, a
+    -- drum last. The rest of the car stays as it is.
+    maxOut = {
+        best = { brakes = "brakedisc_track_003" },
+        performance = { "engine", "transmission", "brakes", "turbo" },
+        looks = { "spoiler", "exhaust", "bumper_f", "bumper_r", "bonnet", "skirts" },
+    },
 }
+
+for _, s in ipairs(CONFIG.stance) do
+    for axle, what in pairs({ front = "Front ", rear = "Rear ", all = "" }) do
+        local cat = ("stance_%s_%s"):format(s.id, axle)
+        CONFIG.categories[cat] = { what .. s.title, s.price }
+        CONFIG.camera.looks[cat] = s.look or CONFIG.stanceLooks[axle] or CONFIG.stanceLooks.front
+    end
+end

@@ -63,7 +63,8 @@ h1 { font: 700 3.8rem/1 var(--display); text-transform: uppercase; }
 #slots.more { mask-image: linear-gradient(0deg, transparent 0, #000 9rem); }
 .row { display: flex; align-items: center; gap: 1.6rem; width: 48.8rem; height: 6.25rem; padding: 0 1.7rem; border: 0.1rem solid transparent; border-bottom: 0.1rem solid; border-image: linear-gradient(90deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.05)) 0 0 1 0; background: transparent; text-align: left; letter-spacing: 0.02em; text-shadow: var(--shadow); }
 .row span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row small { flex: none; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.8rem; }
+.row small.about { opacity: 0.75; }
+.row small { flex: none; max-width: 25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.8rem; }
 .row[aria-selected="true"] { border-image: none; border-color: rgba(255, 255, 255, 0.55); background: linear-gradient(115deg, #ffffff 0%, #ffffff 52%, rgba(255, 255, 255, 0.45) 72%, rgba(255, 255, 255, 0.3) 100%); color: var(--ink); text-shadow: none; }
 .row[aria-selected="true"] small { padding: 0.3rem 0.8rem; background: var(--ink); color: #ffffff; }
 .count { display: flex; align-items: center; gap: 1.8rem; min-height: 3rem; word-spacing: 0.5rem; color: #ffffff; }
@@ -89,6 +90,12 @@ h1 { font: 700 3.8rem/1 var(--display); text-transform: uppercase; }
 .tiled #price, .tiled #tiles { grid-column: 1 / -1; }
 .tiled #option { max-width: none; }
 #tiles:empty { display: none; }
+
+/* The stance: a line from the lowest step to the highest, a notch for stock */
+#gauge { position: relative; width: 60rem; height: 2.4rem; margin: 0.4rem 1.2rem 0; }
+#gauge::before { content: ""; position: absolute; left: 0; right: 0; top: 1rem; height: 0.4rem; border-radius: 0.2rem; background: rgba(190, 190, 205, 0.55); }
+#gauge i { position: absolute; top: 0.2rem; width: 0.3rem; height: 2rem; margin-left: -0.15rem; background: #ffffff; }
+#gauge b { position: absolute; top: 0; width: 1.2rem; height: 2.4rem; margin-left: -0.6rem; border-radius: 0.3rem; background: #ffffff; box-shadow: 0 0 0 0.2rem #15151a; transition: left 120ms ease-out; }
 .shelf { overflow: clip; }
 .shelf .track { gap: 0.4rem; padding: 0; }
 .tile { position: relative; width: 11.66rem; height: 11.6rem; padding: 0; border: 0.2rem solid rgba(255, 255, 255, 0.3); background: var(--a, #3a3a42); }

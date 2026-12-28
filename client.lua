@@ -815,6 +815,121 @@ local function addColours(slots, v, names)
         total, #styles.options - 1, #layouts.options - 1, slotById.windowtint and #slotById.windowtint.options - 1 or 0))
 end
 
+-- The stance --------------------------------------------------------------------
+
+-- Adds to `slots` vehicle `v`'s lists for how its wheels sit (CONFIG.stance): one
+-- for the front wheels and one for the rear, else one for all. `known` learns
+-- their slots.
+local function addStance(slots, v, known)
+    if not Vehicles.slotParts then
+        return
+    end
+    local said = {}
+    local function list(about, axle)
+        local slot = about.slot
+        if axle == "front" then
+            slot = about.slotFront or slot .. "_front"
+        elseif axle == "rear" then
+            slot = about.slotRear or slot .. "_rear"
+        end
+        slot = slotNumber(slot)
+        local ok, parts = pcall(Vehicles.slotParts, v, slot)
+        Thread.sleep(0)
+        if not ok or #parts == 0 then
+            return nil
+        end
+        local cat = ("stance_%s_%s"):format(about.id, axle)
+        local offered = {}
+        for _, n in ipairs(parts) do
+            offered[n] = true
+        end
+        local base = "cmn_statmod_" .. about.part .. (axle == "all" and "" or "_" .. axle)
+        local ways = about.ways or { "decrease", "increase" }
+        -- `bare` is as the car was made: "Stock" once another step was bought.
+        local s = { id = cat, cat = cat, label = CONFIG.categories[cat][1], section = "stance", steps = {}, base = 1,
+            bare = { label = "Stock", price = priceOf(cat), none = true },
+            options = { { label = "Stock", price = 0, came = true } } }
+        local function step(way, n, by)
+            -- The game spells some without the last line ("increase04").
+            local part = Hash.joaat(("%s_%s_%02d"):format(base, way, n)) & 0xFFFFFFFF
+            if not offered[part] then
+                part = Hash.joaat(("%s_%s%02d"):format(base, way, n)) & 0xFFFFFFFF
+            end
+            if offered[part] and by == 0 then
+                offered[part] = nil
+                s.bare.none, s.bare.fits = nil, { part }
+            elseif offered[part] then
+                offered[part] = nil
+                s.steps[#s.steps + 1] = by
+                s.options[#s.options + 1] = { price = priceOf(cat), fits = { part },
+                    label = ("%s %d"):format(about.says[by < 0 and 1 or 2], n) }
+            end
+        end
+        for n = CONFIG.stanceSteps, 1, -1 do
+            step(ways[1], n, -n)
+        end
+        Thread.sleep(0)
+        for n = 0, CONFIG.stanceSteps do
+            step(ways[2], n, n)
+        end
+        Thread.sleep(0)
+        local left = {}
+        for n in pairs(offered) do
+            left[#left + 1] = ("%08X"):format(n)
+        end
+        said[#said + 1] = ("%s %s %d of %d, %s to %s%s"):format(about.id, axle, #s.steps, #parts, tostring(s.steps[1]), tostring(s.steps[#s.steps]),
+            #left > 0 and " (not: " .. table.concat(left, " ", 1, math.min(#left, 6)) .. ")" or "")
+        if #s.steps == 0 then
+            return nil
+        end
+        for _, n in ipairs(parts) do
+            catOf[n] = cat
+        end
+        known[slot] = cat
+        return s
+    end
+    for _, about in ipairs(CONFIG.stance) do
+        local own = {}
+        own[1] = list(about, "front")
+        own[#own + 1] = list(about, "rear")
+        if #own == 0 then
+            own[1] = list(about, "all")
+        end
+        for _, s in ipairs(own) do
+            s.dial = { title = about.title, says = about.says }
+            slotById[s.id] = s
+            slots[#slots + 1] = s
+        end
+    end
+    Log.info("mod shop: stance: " .. (#said > 0 and table.concat(said, "; ") or "none"))
+end
+
+-- Which step of the stance the car had when it came, or was last bought: 1 for
+-- none.
+local function learnBases()
+    local on = {}
+    for _, p in ipairs(original) do
+        on[p] = true
+    end
+    for _, s in ipairs(menu) do
+        if s.dial then
+            s.base = 1
+            for i, o in ipairs(s.options) do
+                if o.fits and on[o.fits[1]] then
+                    s.base = i
+                end
+            end
+        end
+    end
+end
+
+-- What is picked from a list: its first option, which is as the car came, when
+-- nothing is.
+local function pickOf(s)
+    local i = picks[s.id]
+    return i == 1 and s.bare or s.options[i or 1]
+end
+
 -- A front window decal goes on with a sunstrip: the car's own, or a clear one.
 local function addSunstrips(slots, v, parts)
     local s = slotById.decal_front
@@ -974,7 +1089,7 @@ end
 local function withoutCat(cat)
     local replaced, want = {}, {}
     for _, s in ipairs(menu) do
-        local o = s.options[picks[s.id] or 1]
+        local o = pickOf(s)
         if s.cat ~= cat and not o.came then
             replaced[s.cat] = o
         end
@@ -996,6 +1111,31 @@ local function withoutCat(cat)
     return want
 end
 
+-- A parked car's physics sleep, and it hangs in the air when its wheels move up:
+-- wakes it to drop onto them, a few times as the new height may take a moment.
+local settling = 0
+local function settle(v)
+    settling = settling + 1
+    local mine = settling
+    Thread.spawn(function()
+        for _ = 1, 5 do
+            local ok, err = pcall(function()
+                if ENTITY.DoesEntityExist(v) then
+                    PHYSICS.ActivatePhysics(v)
+                end
+            end)
+            if not ok then
+                Log.info("the car can't be woken to settle: " .. tostring(err))
+                return
+            end
+            Thread.sleep(100)
+            if settling ~= mine then
+                return
+            end
+        end
+    end)
+end
+
 -- Puts a category back as the car came.
 local function undo(cat)
     if CONFIG.wholeCar[cat] then
@@ -1009,7 +1149,7 @@ local function dropLost(cat)
     local have = Vehicles.parts(car)
     Thread.sleep(0)
     for _, s in ipairs(menu) do
-        local o = s.options[picks[s.id] or 1]
+        local o = pickOf(s)
         if s.cat ~= cat and o.fits then
             local on = false
             for _, n in ipairs(o.fits) do
@@ -1077,7 +1217,7 @@ end
 local function basket()
     local list, total = {}, 0
     for _, s in ipairs(menu) do
-        local o = s.options[picks[s.id] or 1]
+        local o = pickOf(s)
         if not o.came then
             local price = free[s.id] and 0 or o.price
             list[#list + 1] = { slot = CONFIG.categories[s.cat][1], label = o.label, price = price }
@@ -1100,6 +1240,10 @@ local function refresh()
         return
     end
     local list, total = basket()
+    local bases = {}
+    for _, s in ipairs(menu) do
+        bases[s.id] = s.dial and s.base or nil
+    end
     local bad = {}
     for id, set in pairs(misfits) do
         local l = {}
@@ -1111,6 +1255,7 @@ local function refresh()
     send("state", {
         shown = shown,
         picks = picks,
+        bases = bases,
         misfits = bad,
         basket = list,
         total = total,
@@ -1179,6 +1324,8 @@ local function close(keep)
         work(function()
             if ENTITY.DoesEntityExist(was) then
                 change(original)
+                Thread.sleep(0)
+                settle(was)
             end
         end)
     end
@@ -1252,6 +1399,7 @@ local function open()
         table.move(paints, 1, #paints, 1, offered)
         addSunstrips(offered, v, parts)
         addColours(offered, v, called)
+        addStance(offered, v, slots)
     end
     -- That took a few ticks: the player may have gone.
     if shown or busy or driven() ~= v then
@@ -1263,6 +1411,7 @@ local function open()
     cashAmount = nil
     gameSlot = slots or {}
     menu = offered
+    learnBases()
     if lists then
         local counts = {}
         for cat, list in pairs(lists) do
@@ -1299,7 +1448,7 @@ local function open()
                 -- ones, always last, go as a count. A long list follows on
                 -- its own: a message to the page holds 64 KiB.
                 local options, numbered, looks = {}, 0, nil
-                for i, o in ipairs(s.options) do
+                for i, o in ipairs(s.dial and {} or s.options) do
                     local look = o.looks or o.fits and CONFIG.looks[o.fits[1]]
                     if look then
                         looks = looks or {}
@@ -1323,9 +1472,17 @@ local function open()
                 local priceText = CONFIG.pay == "cash" and money(price) or "Free"
                 slots[#slots + 1] = { id = s.id, label = s.label, options = options, price = price, priceText = priceText, group = s.group,
                     under = (CONFIG.under[s.cat] or {})[1], as = (CONFIG.under[s.cat] or {})[2], tiles = isMaterial(s.cat) or CONFIG.swatches[s.cat] or s.swatches or nil, looks = looks,
-                    variant = CONFIG.variants[s.cat], finish = CONFIG.finishes[s.cat], along = CONFIG.along[s.cat],
+                    dial = s.dial, steps = s.steps, variant = CONFIG.variants[s.cat], finish = CONFIG.finishes[s.cat], along = CONFIG.along[s.cat],
                     numbered = numbered, numberedAs = CONFIG.unnamed[s.cat] or CONFIG.categories[s.cat][1] }
             end
+        end
+        if section.id == "stance" and lists then
+            if #slots > 0 then
+                slots[#slots + 1] = { id = "stance:stock", act = "stock", label = "Stock Stance", about = "All five as the car was made", options = { "" } }
+            end
+            -- Buttons, not lists: asks.max.
+            table.insert(slots, 1, { id = "max:all", act = "max", what = "all", label = "Max Out", about = "Best parts, body kit, repair", options = { "" } })
+            table.insert(slots, 2, { id = "max:performance", act = "max", what = "performance", label = "Max Performance", about = "Best engine parts only", options = { "" } })
         end
         if #slots > 0 then
             sections[#sections + 1] = { id = section.id, title = section.title, slots = slots }
@@ -1477,6 +1634,138 @@ function asks.pick(data)
     end)
 end
 
+-- A step of the stance, for the front wheels, the rear ones or both: `picks` is
+-- slot -> option.
+function asks.stance(data)
+    local wanted = {}
+    for id, i in pairs(type(data.picks) == "table" and data.picks or {}) do
+        local s = slotById[id]
+        i = math.tointeger(i)
+        if s and s.dial and i and s.options[i] then
+            wanted[#wanted + 1] = { s = s, i = i }
+        end
+    end
+    if #wanted == 0 then
+        return
+    end
+    table.sort(wanted, function(a, b) return a.s.id < b.s.id end)
+    work(function()
+        if not shown then return end
+        said, saidBad = nil, false
+        for _, w in ipairs(wanted) do
+            local s = w.s
+            local o = w.i == 1 and s.bare or s.options[w.i]
+            local ok
+            if w.i == s.base then
+                ok = undo(s.cat)
+            elseif o.none then
+                ok = change({}, s.cat)
+            else
+                ok = fit(o, s.cat)
+            end
+            picks[s.id] = ok and w.i ~= s.base and w.i or nil
+            if not ok then
+                misfits[s.id] = misfits[s.id] or {}
+                misfits[s.id][w.i] = true
+                undo(s.cat)
+                said, saidBad = ("%s: %s doesn't fit this car."):format(s.label, o.label), true
+            end
+            Thread.sleep(0)
+        end
+        settle(car)
+        said = said or data.say
+    end)
+end
+
+-- The whole stance as the car was made, also once another was bought.
+function asks.stock()
+    local all, off = {}, false
+    for _, s in ipairs(menu) do
+        if s.dial then
+            all[s.id] = 1
+            off = off or (picks[s.id] or s.base) ~= 1
+        end
+    end
+    if not off then
+        return say("The stance is stock already.")
+    end
+    asks.stance({ picks = all, say = "The stance is stock. Apply to keep it." })
+end
+
+-- The best option of a category's list: the last the game lists of those it
+-- names, else of all. Nil when it lists none.
+local function bestOf(s)
+    local best, at
+    local want = CONFIG.maxOut.best[s.cat]
+    want = want and Hash.joaat(want) & 0xFFFFFFFF
+    for i, o in ipairs(s.options) do
+        if want and o.fits and o.fits[1] == want then
+            return i
+        end
+        if o.fits and o.rank then
+            local value = o.rank + (o.numbered and 0 or 100000)
+            if not at or value > at then
+                best, at = i, value
+            end
+        end
+    end
+    return best
+end
+
+-- Max Out: the best performance parts, and with "all" the last of the body's
+-- too, and a repair.
+function asks.max(data)
+    local all = data.what == "all"
+    work(function()
+        if not shown then return end
+        local cats = table.move(CONFIG.maxOut.performance, 1, #CONFIG.maxOut.performance, 1, {})
+        if all then
+            table.move(CONFIG.maxOut.looks, 1, #CONFIG.maxOut.looks, #cats + 1, cats)
+        end
+        local new, had, done = 0, 0, {}
+        for _, cat in ipairs(cats) do
+            local s = slotById[cat]
+            local i = s and bestOf(s)
+            if not shown then return end
+            if i then
+                local o = s.options[i]
+                -- Each may take a while: this is still the one job.
+                busySince = os.time()
+                if has(original, o.fits[1]) or has(original, o.fits[2]) then
+                    picks[s.id] = nil
+                    undo(cat)
+                    had = had + 1
+                elseif fit(o, cat) then
+                    picks[s.id] = i
+                    free[s.id] = nil
+                    new = new + 1
+                    done[#done + 1] = ("%s: %s"):format(cat, o.label)
+                else
+                    -- What was on before, if that was picked here.
+                    local was = pickOf(s)
+                    if was.came or not was.fits or not fit(was, cat) then
+                        picks[s.id] = nil
+                        undo(cat)
+                    end
+                    done[#done + 1] = ("%s: %s refused"):format(cat, o.label)
+                end
+                Thread.sleep(0)
+            end
+        end
+        -- One part may push another off.
+        dropLost(nil)
+        if all then
+            local ok, err = pcall(VEHICLE.SetVehicleFixed, car)
+            if not ok then
+                Log.warn("the mod shop can't repair the car: " .. tostring(err))
+            end
+        end
+        Log.info("mod shop: max out: " .. (#done > 0 and table.concat(done, "; ") or "nothing to add"))
+        said, saidBad = new > 0 and ("%d part%s fitted. Apply to keep them."):format(new, new == 1 and "" or "s")
+            or had > 0 and "This car already has the best parts." or "The game offers no such parts for this car.", false
+    end)
+end
+
 -- The rims in the body's colour.
 function asks.match(data)
     if not shown then
@@ -1504,6 +1793,13 @@ function asks.revert()
         said = "Back as it was."
         saidBad = false
         change(original)
+        Thread.sleep(0)
+        settle(car)
+        local now, off = Vehicles.parts(car), 0
+        for _, p in ipairs(original) do
+            off = off + (has(now, p) and 0 or 1)
+        end
+        Log.info(("mod shop: restored: %d parts, had %d, %d of those missing"):format(#now, #original, off))
     end)
 end
 
@@ -1541,6 +1837,7 @@ function asks.buy()
         Net.toServer("modshop:bought", about.model, total, names)
         local ok, now = pcall(Vehicles.parts, car)
         original = ok and now or original
+        learnBases()
         Thread.sleep(0)
         picks = {}
         if CONFIG.pay ~= "cash" then
