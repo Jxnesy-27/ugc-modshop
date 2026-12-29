@@ -1,8 +1,8 @@
 dependencies = ["vehicles"]
 
 [resource]
-description = "A mod shop for the car you drive, opened with /modshop anywhere: bodywork, wheels, engine, interior, respray and extras from the game's own parts, previewed on the car and bought together. With restricted = true in config.lua, players need command.modshop."
-version = "0.1.0"
+description = "A mod shop for the car you drive, opened with /modshop anywhere: bodywork, wheels, engine, interior, respray and extras from the game's own parts, previewed on the car and bought together. With restricted = true in config.lua, players need command.modshop. Each car's own parts, names and stance need player Beta 0.1.76 or newer."
+version = "0.2.0"
 
 [scripts]
 shared = ["config.lua"]
