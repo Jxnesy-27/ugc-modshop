@@ -15,26 +15,35 @@
 <main id="menu" aria-label="Mod shop">
   <!-- The front page: the sections and the parts of one -->
   <section id="front">
-    <h1>Mod shop</h1>
-    <div id="tabs" role="tablist" aria-label="Sections"></div>
+    <p id="up" class="crumb"></p>
+    <h1 id="title">Mod shop</h1>
+    <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
     <div id="slots" role="listbox" aria-label="Parts"></div>
+    <p id="row-count" class="count"></p>
   </section>
 
   <!-- One part: its options, flipped through and previewed on the car -->
   <section id="part" hidden>
-    <p id="crumb"></p>
+    <p id="crumb" class="crumb"></p>
     <h1 id="part-name"></h1>
     <div id="pick">
-      <p id="price"><b id="price-now"></b></p>
+      <p id="price"></p>
       <p id="option"></p>
-      <p id="count"><button type="button" class="key" id="prev" aria-label="Previous option">A</button><span id="index"></span><button type="button" class="key" id="next" aria-label="Next option">D</button></p>
+      <button type="button" id="type" hidden><span class="key" aria-hidden="true">W S</span><span id="type-name"></span></button>
+      <p id="option-count" class="count"><button type="button" class="key" id="prev" aria-label="Previous option">A</button><span id="index"></span><button type="button" class="key" id="next" aria-label="Next option">D</button></p>
+      <div id="gauge" aria-hidden="true" hidden><i id="gauge-stock"></i><b id="gauge-at"></b></div>
+      <div id="tiles" role="listbox" aria-label="Materials"></div>
     </div>
   </section>
 
-  <p id="status" role="status"></p>
+  <div id="foot">
+    <div id="lists" class="tabs" role="tablist" aria-label="Styles"></div>
+    <p id="status" role="status"></p>
+  </div>
 </main>
 
-<aside id="card" aria-label="Your car">
+<aside id="side" aria-label="Your car">
+  <p id="views"></p>
   <div id="car-top">
     <span id="watermark" aria-hidden="true"></span>
     <span id="brand"></span>
